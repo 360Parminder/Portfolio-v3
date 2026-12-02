@@ -41,7 +41,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Parminder Singh | Full Stack Developer",
     description: "A passionate full-stack developer building modern web and mobile applications.",
-    images: ["https://res.cloudinary.com/dvo4tvvgb/image/upload/v1786394946/Profile/landing_jz9jmv.png"],
+    images: ["https://res.cloudinary.com/dvo4tvvgb/image/upload/Profile/opengrp_ftezjb.png"],
   },
 };
 
