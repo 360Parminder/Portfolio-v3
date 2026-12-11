@@ -12,6 +12,9 @@ interface Snowflake {
   opacity: number;
   swayPhase: number;
   swaySpeed: number;
+  rotation: number;
+  rotationSpeed: number;
+  variant: number;
 }
 
 interface SurfaceSnow {
@@ -26,17 +29,118 @@ interface DroppedClump {
   vy: number;
   radius: number;
   opacity: number;
+  rotation: number;
+  rotationSpeed: number;
+  variant: number;
 }
 
 const BIN_WIDTH = 4; // px per heightmap sample
 const MAX_PILE_HEIGHT = 11; // max snowcap height in px
 const MAX_SLOPE_DIFF = 1.1; // smooths steep peaks into soft rounded drifts
 const EDGE_SPILL_THRESHOLD = 1.1; // height at box corners before snow spills off the sides
+const CRYSTAL_VARIANTS = 4;
+const SPRITE_SIZE = 32; // offscreen HiDPI crystal sprite size
 
 /**
- * Full-viewport ambient snowfall overlay rendered via HTML5 Canvas.
- * Snowflakes gently collect along the top edges of `[data-snow-surface="true"]` cards,
- * forming organic snowdrifts that stay anchored to each card during scroll.
+ * Pre-renders an intricate 6-pointed crystalline snowflake onto an offscreen canvas
+ * so 60fps rotation + rendering stays ultra-fast.
+ */
+function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElement {
+  const sprite = document.createElement("canvas");
+  const scale = 2; // 2x for crisp retina rendering
+  sprite.width = SPRITE_SIZE * scale;
+  sprite.height = SPRITE_SIZE * scale;
+
+  const sctx = sprite.getContext("2d");
+  if (!sctx) return sprite;
+
+  sctx.scale(scale, scale);
+  const cx = SPRITE_SIZE / 2;
+  const cy = SPRITE_SIZE / 2;
+  const armLen = SPRITE_SIZE * 0.42;
+
+  const primary = isDark ? "rgba(245, 250, 255, 0.96)" : "rgba(71, 85, 105, 0.85)";
+  const highlight = isDark ? "rgba(186, 230, 253, 0.85)" : "rgba(148, 163, 184, 0.7)";
+
+  sctx.translate(cx, cy);
+  sctx.lineCap = "round";
+  sctx.lineJoin = "round";
+
+  // Subtle icy glow
+  if (isDark) {
+    sctx.shadowColor = "rgba(186, 230, 253, 0.55)";
+    sctx.shadowBlur = 3;
+  }
+
+  for (let arm = 0; arm < 6; arm++) {
+    sctx.save();
+    sctx.rotate((arm * Math.PI) / 3);
+
+    // Main crystal spine
+    sctx.strokeStyle = primary;
+    sctx.lineWidth = variant === 2 ? 1.15 : 1.05;
+    sctx.beginPath();
+    sctx.moveTo(0, 0);
+    sctx.lineTo(0, -armLen);
+    sctx.stroke();
+
+    // Inner & outer dendritic V-branches
+    sctx.strokeStyle = highlight;
+    sctx.lineWidth = 0.85;
+
+    const branchPositions =
+      variant === 0
+        ? [0.42, 0.72]
+        : variant === 1
+        ? [0.35, 0.62, 0.82]
+        : variant === 2
+        ? [0.5, 0.78]
+        : [0.38, 0.68];
+
+    for (let b = 0; b < branchPositions.length; b++) {
+      const pos = -armLen * branchPositions[b];
+      const bLen = armLen * (0.34 - b * 0.06);
+      sctx.beginPath();
+      sctx.moveTo(0, pos);
+      sctx.lineTo(-bLen * 0.72, pos - bLen * 0.68);
+      sctx.moveTo(0, pos);
+      sctx.lineTo(bLen * 0.72, pos - bLen * 0.68);
+      sctx.stroke();
+    }
+
+    // Optional crystal tip diamond on variant 1 & 3
+    if (variant === 1 || variant === 3) {
+      sctx.fillStyle = primary;
+      sctx.beginPath();
+      sctx.arc(0, -armLen, 0.9, 0, Math.PI * 2);
+      sctx.fill();
+    }
+
+    sctx.restore();
+  }
+
+  // Central hexagonal crystal core
+  sctx.strokeStyle = primary;
+  sctx.lineWidth = 0.8;
+  sctx.beginPath();
+  const coreR = variant === 2 ? 2.6 : 1.9;
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3;
+    const px = Math.cos(angle) * coreR;
+    const py = Math.sin(angle) * coreR;
+    if (i === 0) sctx.moveTo(px, py);
+    else sctx.lineTo(px, py);
+  }
+  sctx.closePath();
+  sctx.stroke();
+
+  return sprite;
+}
+
+/**
+ * Full-viewport ambient crystalline snowfall overlay rendered via HTML5 Canvas.
+ * 6-pointed crystal snowflakes gently drift, rotate, collect along the top edges
+ * of `[data-snow-surface="true"]` cards, and spill off the sides when piled up.
  */
 export function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -57,6 +161,13 @@ export function Snowfall() {
     let isDarkTheme =
       document.documentElement.classList.contains("dark") ||
       document.documentElement.getAttribute("data-theme") === "dark";
+
+    const darkSprites = Array.from({ length: CRYSTAL_VARIANTS }, (_, i) =>
+      createCrystalSprite(i, true)
+    );
+    const lightSprites = Array.from({ length: CRYSTAL_VARIANTS }, (_, i) =>
+      createCrystalSprite(i, false)
+    );
 
     const surfaceMap = new WeakMap<HTMLElement, SurfaceSnow>();
     let trackedSurfaces: HTMLElement[] = [];
@@ -79,7 +190,6 @@ export function Snowfall() {
         width: elWidth,
       };
 
-      // Preserve existing drift proportions if card resized
       if (existing) {
         const ratio = existing.heights.length / bins;
         for (let i = 0; i < bins; i++) {
@@ -118,19 +228,22 @@ export function Snowfall() {
     updateThemeState();
     refreshSurfaces();
 
-    const flakeCount = Math.min(110, Math.max(48, Math.floor((width * height) / 15000)));
+    const flakeCount = Math.min(95, Math.max(42, Math.floor((width * height) / 17000)));
     const flakes: Snowflake[] = Array.from({ length: flakeCount }, () => {
       const y = Math.random() * height;
       return {
         x: Math.random() * width,
         y,
         prevY: y,
-        radius: 1 + Math.random() * 2.2,
-        speedY: 0.45 + Math.random() * 0.9,
+        radius: 3.4 + Math.random() * 4.2,
+        speedY: 0.42 + Math.random() * 0.85,
         speedX: (Math.random() - 0.5) * 0.25,
-        opacity: 0.3 + Math.random() * 0.5,
+        opacity: 0.45 + Math.random() * 0.5,
         swayPhase: Math.random() * Math.PI * 2,
         swaySpeed: 0.008 + Math.random() * 0.015,
+        rotation: Math.random() * Math.PI * 2,
+        rotationSpeed: (Math.random() - 0.5) * 0.022,
+        variant: Math.floor(Math.random() * CRYSTAL_VARIANTS),
       };
     });
 
@@ -143,13 +256,16 @@ export function Snowfall() {
         y,
         vx: dir * (0.38 + Math.random() * 0.65),
         vy: 0.25 + Math.random() * 0.45,
-        radius: 1.5 + Math.random() * 1.4 + sizeBoost,
+        radius: 2.8 + Math.random() * 2.4 + sizeBoost,
         opacity: 0.78 + Math.random() * 0.2,
+        rotation: Math.random() * Math.PI * 2,
+        rotationSpeed: dir * (0.03 + Math.random() * 0.05),
+        variant: Math.floor(Math.random() * CRYSTAL_VARIANTS),
       });
     };
 
     const respawnFlake = (flake: Snowflake) => {
-      flake.y = -flake.radius * 2 - Math.random() * 12;
+      flake.y = -flake.radius * 2 - Math.random() * 14;
       flake.prevY = flake.y;
       flake.x = Math.random() * width;
     };
@@ -166,7 +282,7 @@ export function Snowfall() {
       if (centerBin < 0 || centerBin >= len) return;
 
       // Deposit snow at impact bin & immediate neighbors for organic mounding
-      const amount = 0.65 + radius * 0.42;
+      const amount = 0.55 + radius * 0.14;
       for (let offset = -2; offset <= 2; offset++) {
         const idx = centerBin + offset;
         if (idx < 0 || idx >= len) continue;
@@ -205,7 +321,7 @@ export function Snowfall() {
             dropLeft ? rect.left : rect.right,
             rect.top - Math.max(0.8, heights[edgeIdx]) * 0.5,
             dropLeft ? -1 : 1,
-            0.25
+            0.35
           );
         }
       }
@@ -215,7 +331,7 @@ export function Snowfall() {
         const spill = heights[0] - EDGE_SPILL_THRESHOLD * 0.72;
         heights[0] -= spill;
         if (len > 1) heights[1] = Math.max(0, heights[1] - spill * 0.35);
-        spawnSideClump(rect.left, rect.top - 1, -1, Math.min(0.8, spill * 0.25));
+        spawnSideClump(rect.left, rect.top - 1, -1, Math.min(1, spill * 0.3));
       }
 
       // Spill excess snow directly off the right corner
@@ -223,19 +339,34 @@ export function Snowfall() {
         const spill = heights[len - 1] - EDGE_SPILL_THRESHOLD * 0.72;
         heights[len - 1] -= spill;
         if (len > 1) heights[len - 2] = Math.max(0, heights[len - 2] - spill * 0.35);
-        spawnSideClump(rect.right, rect.top - 1, 1, Math.min(0.8, spill * 0.25));
+        spawnSideClump(rect.right, rect.top - 1, 1, Math.min(1, spill * 0.3));
       }
     };
 
-    const drawSurfaceSnow = (
-      rect: DOMRect,
-      surface: SurfaceSnow
+    const drawCrystal = (
+      sprites: HTMLCanvasElement[],
+      x: number,
+      y: number,
+      radius: number,
+      rotation: number,
+      opacity: number,
+      variant: number
     ) => {
+      const sprite = sprites[variant % sprites.length];
+      const drawSize = radius * 2.3;
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      ctx.restore();
+    };
+
+    const drawSurfaceSnow = (rect: DOMRect, surface: SurfaceSnow) => {
       const heights = surface.heights;
       const len = heights.length;
       if (len < 2) return;
 
-      // Quick check if any snow has accumulated on this card
       let hasSnow = false;
       for (let i = 0; i < len; i++) {
         if (heights[i] > 0.15) {
@@ -251,7 +382,6 @@ export function Snowfall() {
       ctx.beginPath();
       ctx.moveTo(leftX, baseY);
 
-      // Smooth quadratic curve across heightmap bins
       let prevX = leftX;
       let prevY = baseY - heights[0];
       ctx.lineTo(prevX, prevY);
@@ -272,22 +402,21 @@ export function Snowfall() {
 
       const grad = ctx.createLinearGradient(0, baseY - MAX_PILE_HEIGHT, 0, baseY + 1);
       if (isDarkTheme) {
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.94)");
-        grad.addColorStop(0.65, "rgba(226, 236, 248, 0.82)");
-        grad.addColorStop(1, "rgba(203, 213, 225, 0.65)");
+        grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+        grad.addColorStop(0.55, "rgba(224, 242, 254, 0.85)");
+        grad.addColorStop(1, "rgba(186, 230, 253, 0.62)");
       } else {
         grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-        grad.addColorStop(0.7, "rgba(226, 232, 240, 0.92)");
+        grad.addColorStop(0.65, "rgba(226, 232, 240, 0.92)");
         grad.addColorStop(1, "rgba(148, 163, 184, 0.55)");
       }
 
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // Subtle crisp rim so snowcap reads cleanly in light mode too
       ctx.strokeStyle = isDarkTheme
-        ? "rgba(255, 255, 255, 0.35)"
-        : "rgba(100, 116, 139, 0.25)";
+        ? "rgba(224, 242, 254, 0.45)"
+        : "rgba(100, 116, 139, 0.28)";
       ctx.lineWidth = 0.75;
       ctx.stroke();
     };
@@ -295,7 +424,8 @@ export function Snowfall() {
     const render = () => {
       ctx.clearRect(0, 0, width, height);
 
-      // Gather visible snow surfaces once per frame
+      const sprites = isDarkTheme ? darkSprites : lightSprites;
+
       const visibleSurfaces: Array<{ rect: DOMRect; snow: SurfaceSnow }> = [];
       for (const el of trackedSurfaces) {
         if (!el.isConnected) continue;
@@ -313,11 +443,9 @@ export function Snowfall() {
         drawSurfaceSnow(rect, snow);
       }
 
-      // Soft white in dark mode; cool slate-blue in light mode for visibility on #f5f5f7
-      const rgb = isDarkTheme ? "245, 248, 255" : "100, 116, 139";
-
       for (const flake of flakes) {
         flake.swayPhase += flake.swaySpeed;
+        flake.rotation += flake.rotationSpeed;
         flake.prevY = flake.y;
         flake.y += flake.speedY;
         flake.x += flake.speedX + Math.sin(flake.swayPhase) * 0.35;
@@ -336,7 +464,6 @@ export function Snowfall() {
               const surfaceY = rect.top - snow.heights[bin];
 
               if (flake.prevY <= surfaceY + 4 && flake.y >= surfaceY) {
-                // ~70% chance to stick on the card top, ~30% drift past so lower cards also get snow
                 if (Math.random() < 0.7) {
                   depositSnow(snow, rect, localX, flake.radius);
                   respawnFlake(flake);
@@ -350,45 +477,49 @@ export function Snowfall() {
 
         if (landed) continue;
 
-        if (flake.y > height + flake.radius) {
+        if (flake.y > height + flake.radius * 2) {
           respawnFlake(flake);
         }
-        if (flake.x > width + flake.radius) {
-          flake.x = -flake.radius;
-        } else if (flake.x < -flake.radius) {
-          flake.x = width + flake.radius;
+        if (flake.x > width + flake.radius * 2) {
+          flake.x = -flake.radius * 2;
+        } else if (flake.x < -flake.radius * 2) {
+          flake.x = width + flake.radius * 2;
         }
 
-        ctx.beginPath();
-        ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${rgb}, ${flake.opacity})`;
-        ctx.fill();
+        drawCrystal(
+          sprites,
+          flake.x,
+          flake.y,
+          flake.radius,
+          flake.rotation,
+          flake.opacity,
+          flake.variant
+        );
       }
 
-      // Update & draw snow clumps spilling/dropping off the sides of full boxes
+      // Update & draw crystal snow clumps spilling/dropping off the sides of boxes
       for (let i = droppedClumps.length - 1; i >= 0; i--) {
         const clump = droppedClumps[i];
         clump.vy = Math.min(4.8, clump.vy + 0.065);
         clump.vx *= 0.992;
+        clump.rotation += clump.rotationSpeed;
         clump.x += clump.vx;
         clump.y += clump.vy;
 
-        if (clump.y > height + 10) {
+        if (clump.y > height + 12) {
           droppedClumps.splice(i, 1);
           continue;
         }
 
-        ctx.beginPath();
-        ctx.arc(clump.x, clump.y, clump.radius, 0, Math.PI * 2);
-        ctx.fillStyle = isDarkTheme
-          ? `rgba(248, 250, 252, ${clump.opacity})`
-          : `rgba(226, 232, 240, ${clump.opacity})`;
-        ctx.fill();
-        if (!isDarkTheme) {
-          ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
-          ctx.lineWidth = 0.6;
-          ctx.stroke();
-        }
+        drawCrystal(
+          sprites,
+          clump.x,
+          clump.y,
+          clump.radius,
+          clump.rotation,
+          clump.opacity,
+          clump.variant
+        );
       }
 
       animationFrameId = window.requestAnimationFrame(render);
@@ -402,7 +533,6 @@ export function Snowfall() {
       attributeFilter: ["class", "data-theme"],
     });
 
-    // Watch DOM for newly mounted/drawn CadDraftBox cards or route transitions
     const domObserver = new MutationObserver(refreshSurfaces);
     domObserver.observe(document.body, {
       attributes: true,
