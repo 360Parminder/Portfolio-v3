@@ -953,6 +953,7 @@ export function CadDraftBox({
     return (
       <div
         id={id}
+        data-snow-surface="true"
         className={className}
         style={{
           backgroundColor,
@@ -980,6 +981,7 @@ export function CadDraftBox({
     <div
       ref={ref}
       id={id}
+      data-snow-surface={boxReady ? "true" : undefined}
       className={className}
       style={{
         ...(defaultPosition ? { position: defaultPosition } : {}),

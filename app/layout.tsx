@@ -5,6 +5,8 @@ import { Navbar } from "./components/Navbar";
 import { PageGrid } from "./components/PageGrid";
 import { ScrollToTop } from "./components/ScrollToTop";
 import { CadDraftProvider } from "./components/CadDraft";
+import { PenClickSound } from "./components/PenClickSound";
+import { Snowfall } from "./components/Snowfall";
 import { Analytics } from "@vercel/analytics/next";
 
 const geistSans = Geist({
@@ -57,6 +59,8 @@ export default function RootLayout({
     >
       <body>
         <CadDraftProvider>
+          <Snowfall />
+          <PenClickSound />
           <ScrollToTop />
           <Navbar />
           <PageGrid>{children}</PageGrid>

@@ -23,6 +23,7 @@ import {
 import { Caveat } from "next/font/google";
 import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { playPenClickSound } from "./components/PenClickSound";
 
 const caveat = Caveat({
   display: "swap",
@@ -2941,6 +2942,10 @@ function CadHeroCanvas() {
   );
 }
 
+function playHireSound() {
+  playPenClickSound();
+}
+
 function HeroNameNote({
   draftEpoch,
   instantDone,
@@ -3015,6 +3020,7 @@ function HeroNameNote({
         )}
       </svg>
 
+      {/* Name: Parminder Singh resting on top of the line */}
       {instantDone ? (
         <span
           className={caveat.className}
@@ -3090,11 +3096,79 @@ function HeroNameNote({
           )}
         </span>
       )}
+
+      {/* Subtitle below line: Available for freelance */}
+      <span
+        className={caveat.className}
+        style={{
+          color: "var(--foreground)",
+          fontSize: "21px",
+          fontWeight: 500,
+          left: "35px",
+          lineHeight: "1.1",
+          position: "absolute",
+          top: "34px",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {instantDone ? (
+          <motion.a
+            href="mailto:360.parimnder@gmail.com?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
+            title="Available for freelance - send email"
+            aria-label="Available for freelance - send email to Parminder Singh"
+            onClick={playHireSound}
+            whileHover={{ y: -1, opacity: 1 }}
+            whileTap={{ scale: 0.96 }}
+            style={{
+              color: "var(--foreground)",
+              cursor: "pointer",
+              display: "inline-block",
+              pointerEvents: "auto",
+              textDecoration: "none",
+            }}
+          >
+            Available for freelance
+          </motion.a>
+        ) : (
+          <motion.a
+            href="mailto:360.parimnder@gmail.com?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
+            title="Available for freelance - send email"
+            aria-label="Available for freelance - send email to Parminder Singh"
+            onClick={playHireSound}
+            whileHover={{ y: -1, opacity: 1 }}
+            whileTap={{ scale: 0.96 }}
+            style={{
+              color: "var(--foreground)",
+              cursor: "pointer",
+              display: "inline-block",
+              pointerEvents: "auto",
+              textDecoration: "none",
+            }}
+          >
+            <motion.span
+              initial={{ clipPath: "inset(-30% 100% -30% -4%)" }}
+              animate={
+                isRevealed
+                  ? { clipPath: "inset(-30% -6% -30% -4%)" }
+                  : { clipPath: "inset(-30% 100% -30% -4%)" }
+              }
+              transition={
+                isResetting || skipAnimation
+                  ? { duration: 0 }
+                  : { delay: 0.72, duration: 0.85, ease: [0.32, 0.04, 0.24, 1] }
+              }
+              style={{ display: "inline-block" }}
+            >
+              Available for freelance
+            </motion.span>
+          </motion.a>
+        )}
+      </span>
     </div>
   );
 }
 
-function HeroDesignEngineerNote({
+function HeroHireMeNote({
   draftEpoch,
   instantDone,
   isResetting,
@@ -3109,42 +3183,33 @@ function HeroDesignEngineerNote({
     priority: 20,
     ref,
     requireBoxReady: false,
-    totalDurationMs: 1400,
+    totalDurationMs: 1100,
     trigger: "mount",
   });
 
   const isRevealed = instantDone || slotState === "active" || slotState === "done";
   const skipAnimation = instantDone || (slotState === "done" && isResetting);
-  const tickerActive = instantDone || (!isResetting && slotState === "done");
 
   return (
     <div
       ref={ref}
-      className={clsx("hidden", "2xl:block")}
+      className={clsx("hidden", "md:block")}
       style={{
-        height: "90px",
-        left: "-240px",
+        height: "80px",
+        left: "-120px",
         pointerEvents: "none",
         position: "absolute",
-        top: "-55px",
-        width: "260px",
+        top: "-45px",
+        width: "140px",
         zIndex: 20,
       }}
     >
-      <style>{`
-        @keyframes cad-ticker {
-          0%, 22% { transform: translateY(0); }
-          33%, 55% { transform: translateY(-28px); }
-          66%, 88% { transform: translateY(-56px); }
-          100% { transform: translateY(-84px); }
-        }
-      `}</style>
       <svg width="100%" height="100%" style={{ overflow: "visible" }}>
         {instantDone ? (
           <>
-            <circle cx="258" cy="73" r="2" fill="var(--line-stroke-accent)" />
+            <circle cx="138" cy="65" r="2" fill="var(--line-stroke-accent)" />
             <path
-              d="M 258,73 L 225,40 L 0,40"
+              d="M 138,65 L 105,32 L 15,32"
               fill="none"
               stroke="var(--line-stroke-accent)"
               strokeWidth="1"
@@ -3153,19 +3218,19 @@ function HeroDesignEngineerNote({
         ) : (
           <>
             <motion.circle
-              key={`role-dot-${draftEpoch}`}
-              cx="258"
-              cy="73"
+              key={`hire-dot-${draftEpoch}`}
+              cx="138"
+              cy="65"
               r="2"
               fill="var(--line-stroke-accent)"
               initial={{ scale: 0, opacity: 0 }}
               animate={isRevealed ? { scale: 1, opacity: 1 } : { scale: 0, opacity: 0 }}
               transition={isResetting || skipAnimation ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
-              style={{ transformOrigin: "258px 73px" }}
+              style={{ transformOrigin: "138px 65px" }}
             />
             <motion.path
-              key={`role-line-${draftEpoch}`}
-              d="M 258,73 L 225,40 L 0,40"
+              key={`hire-line-${draftEpoch}`}
+              d="M 138,65 L 105,32 L 15,32"
               fill="none"
               stroke="var(--line-stroke-accent)"
               strokeWidth="1"
@@ -3177,72 +3242,99 @@ function HeroDesignEngineerNote({
         )}
       </svg>
 
-      <motion.div
-        initial={instantDone ? { clipPath: "inset(-15% -6% -15% -4%)" } : { clipPath: "inset(-15% 100% -15% -4%)" }}
-        animate={
-          isRevealed
-            ? { clipPath: "inset(-15% -6% -15% -4%)" }
-            : { clipPath: "inset(-15% 100% -15% -4%)" }
-        }
-        transition={
-          isResetting || skipAnimation
-            ? { duration: 0 }
-            : { delay: 0.32, duration: 0.96, ease: [0.32, 0.04, 0.24, 1] }
-        }
-        style={{
-          color: "var(--foreground)",
-          height: "28px",
-          left: "0px",
-          overflow: "hidden",
-          position: "absolute",
-          top: "10px",
-          whiteSpace: "nowrap",
-          width: "220px",
-        }}
-      >
-        <div
-          key={`ticker-${draftEpoch}`}
+      {/* Normal handwritten note resting on the line just like Age and Name */}
+      {instantDone ? (
+        <span
           className={caveat.className}
           style={{
-            animation: tickerActive
-              ? `cad-ticker 8s infinite cubic-bezier(0.4, 0, 0.2, 1) ${instantDone ? "0s" : "0.9s"}`
-              : "none",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div style={{ alignItems: "center", display: "flex", fontSize: "24px", height: "28px" }}>Design Engineer</div>
-          <div style={{ alignItems: "center", display: "flex", fontSize: "24px", height: "28px" }}>Open Source Contributor</div>
-          <div style={{ alignItems: "center", display: "flex", fontSize: "24px", height: "28px" }}>Small details matter</div>
-          <div style={{ alignItems: "center", display: "flex", fontSize: "24px", height: "28px" }}>Design Engineer</div>
-        </div>
-      </motion.div>
-
-      {/* External pen nib writing "Design Engineer" without ticker overflow clipping */}
-      {slotState === "active" && !instantDone && (
-        <motion.span
-          key={`role-nib-${draftEpoch}`}
-          aria-hidden="true"
-          initial={{ left: "0px", opacity: 0, y: -3 }}
-          animate={{
-            left: ["0px", "145px"],
-            opacity: [0, 1, 1, 1, 0],
-            y: [-3, 0, -2, 1, -2, -5],
-          }}
-          transition={{
-            left: { delay: 0.32, duration: 0.96, ease: [0.32, 0.04, 0.24, 1] },
-            opacity: { delay: 0.32, duration: 1.02, times: [0, 0.1, 0.82, 0.92, 1] },
-            y: { delay: 0.32, duration: 0.96, ease: "easeInOut" },
-          }}
-          style={{
-            pointerEvents: "none",
+            bottom: "50px",
+            color: "var(--foreground)",
+            fontSize: "28px",
+            lineHeight: "1",
             position: "absolute",
-            top: "29px",
-            zIndex: 30,
+            right: "38px",
+            whiteSpace: "nowrap",
           }}
         >
-          <DraftPencilNib size={14} />
-        </motion.span>
+          <a
+            href="mailto:360.parimnder@gmail.com?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
+            title="Send email to Parminder (360.parimnder@gmail.com)"
+            aria-label="Hire me - send email to Parminder Singh"
+            style={{
+              color: "inherit",
+              pointerEvents: "auto",
+              textDecoration: "none",
+            }}
+          >
+            Hire me
+          </a>
+        </span>
+      ) : (
+        <span
+          className={caveat.className}
+          style={{
+            bottom: "50px",
+            color: "var(--foreground)",
+            fontSize: "28px",
+            lineHeight: "1",
+            position: "absolute",
+            right: "38px",
+            whiteSpace: "nowrap",
+          }}
+        >
+          <a
+            href="mailto:360.parimnder@gmail.com?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
+            title="Send email to Parminder (360.parimnder@gmail.com)"
+            aria-label="Hire me - send email to Parminder Singh"
+            style={{
+              color: "inherit",
+              pointerEvents: "auto",
+              textDecoration: "none",
+            }}
+          >
+            <motion.span
+              initial={{ clipPath: "inset(-30% 100% -30% -4%)" }}
+              animate={
+                isRevealed
+                  ? { clipPath: "inset(-30% -6% -30% -4%)" }
+                  : { clipPath: "inset(-30% 100% -30% -4%)" }
+              }
+              transition={
+                isResetting || skipAnimation
+                  ? { duration: 0 }
+                  : { delay: 0.32, duration: 0.75, ease: [0.32, 0.04, 0.24, 1] }
+              }
+              style={{ display: "inline-block" }}
+            >
+              Hire me
+            </motion.span>
+          </a>
+          {slotState === "active" && (
+            <motion.span
+              key={`hire-nib-${draftEpoch}`}
+              aria-hidden="true"
+              initial={{ left: "0px", opacity: 0, y: -3 }}
+              animate={{
+                left: ["0px", "65px"],
+                opacity: [0, 1, 1, 1, 0],
+                y: [-3, 0, -2, 1, -2, -5],
+              }}
+              transition={{
+                left: { delay: 0.32, duration: 0.75, ease: [0.32, 0.04, 0.24, 1] },
+                opacity: { delay: 0.32, duration: 0.82, times: [0, 0.1, 0.82, 0.92, 1] },
+                y: { delay: 0.32, duration: 0.75, ease: "easeInOut" },
+              }}
+              style={{
+                bottom: "15%",
+                pointerEvents: "none",
+                position: "absolute",
+                zIndex: 30,
+              }}
+            >
+              <DraftPencilNib size={16} />
+            </motion.span>
+          )}
+        </span>
       )}
     </div>
   );
@@ -3520,8 +3612,8 @@ function CadHeroProfileTarget() {
         </motion.svg>
       )}
 
-      {/* CAD-style rotating role label */}
-      <HeroDesignEngineerNote
+      {/* CAD-style label on LEFT side: leader line going left to 'Hire me' */}
+      <HeroHireMeNote
         draftEpoch={draftEpoch}
         instantDone={instantDone}
         isResetting={isResetting}
