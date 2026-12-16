@@ -23,7 +23,7 @@ import {
 import { Caveat } from "next/font/google";
 import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { playPenClickSound } from "./components/PenClickSound";
+import { playPenClickSound, playProfileSwitchSound } from "./components/PenClickSound";
 
 const caveat = Caveat({
   display: "swap",
@@ -3496,6 +3496,12 @@ function HeroAgeNote({
 function CadHeroProfileTarget() {
   const { draftEpoch, instantDone, isResetting } = useCadDraft();
   const isDrawing = !instantDone && !isResetting;
+  const [useAltProfile, setUseAltProfile] = useState(false);
+
+  const handleProfileClick = () => {
+    playProfileSwitchSound();
+    setUseAltProfile((prev) => !prev);
+  };
 
   return (
     <div
@@ -3825,11 +3831,24 @@ function CadHeroProfileTarget() {
         isResetting={isResetting}
       />
 
-      {/* Inner solid border + profile photo reveal */}
+      {/* Inner solid border + clickable profile photo reveal */}
       <div
+        role="button"
+        tabIndex={0}
+        data-no-pen-click="true"
+        aria-label="Switch profile photo"
+        title="Click to switch photo"
+        onClick={handleProfileClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            handleProfileClick();
+          }
+        }}
         className={clsx("relative", "overflow-hidden")}
         style={{
           borderRadius: "50%",
+          cursor: "pointer",
           height: "104px",
           width: "104px",
         }}
@@ -3858,10 +3877,13 @@ function CadHeroProfileTarget() {
           style={{ inset: 0, position: "absolute" }}
         >
           <Image
-            src="/profile.jpg"
-            alt="Hero artwork"
+            src={useAltProfile ? "/profile-alt.jpg" : "/profile.jpg"}
+            alt="Parminder Singh profile photo"
             fill
-            style={{ objectFit: "cover", objectPosition: "center 30%" }}
+            style={{
+              objectFit: "cover",
+              objectPosition: useAltProfile ? "center 22%" : "center 30%",
+            }}
             priority
             fetchPriority="high"
             sizes="104px"
