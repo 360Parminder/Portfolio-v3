@@ -14,6 +14,35 @@ export interface BlogPost {
 
 export const blogPosts: BlogPost[] = [
   {
+    id: "LOG-007",
+    slug: "why-cloudflare-routed-india-traffic-to-paris",
+    title: "Why Cloudflare Redirected India Traffic to Paris & Distant Edge Servers",
+    date: "2026-12-14",
+    category: "ENGINEERING",
+    status: "PUBLISHED",
+    readTime: "6 min",
+    excerpt:
+      "A few days ago, developers and users across India noticed Cloudflare-hosted sites suddenly routing through Paris (CDG) and European PoPs instead of Mumbai or Delhi. Here is the BGP, Anycast, and ISP peering breakdown behind why that happens.",
+    tags: ["Cloudflare", "BGP", "Anycast", "Networking", "India"],
+    coverImage: "/cloudflare-india-paris.jpg",
+    content: [
+      "A few days ago, developers across India started noticing something strange: websites behind Cloudflare suddenly felt noticeably sluggish, API calls spiked by +120ms to +180ms, and checking `/cdn-cgi/trace` showed `colo=CDG` (Paris) or `colo=MRS` (Marseille) instead of `colo=BOM` (Mumbai) or `colo=DEL` (Delhi).",
+      "## Wait — Isn't Cloudflare Supposed to Pick the Nearest Server?",
+      "Cloudflare runs on **BGP Anycast**, meaning the exact same IP address is announced simultaneously from 300+ cities worldwide — including Mumbai, Delhi, Chennai, Hyderabad, and Paris. Your packets do not use GPS; they follow whatever path the **Border Gateway Protocol (BGP)** on your ISP's routers considers the best route.",
+      "When Indian traffic suddenly lands in Paris, it rarely means Mumbai's data center went down. Instead, it comes down to three networking realities:",
+      "## 1. Local Peering vs. Paid Upstream Transit",
+      "For your traffic to stay inside India, your ISP needs direct, high-capacity **peering** with Cloudflare at local Internet Exchanges (like Extreme IX, DE-CIX India, or NIXI) or Private Network Interconnects (PNIs). When a local peering link saturates, goes into maintenance, or gets de-prioritized over commercial peering disputes, the ISP's router drops back to its **international Tier-1 transit provider** — which often hands packets off to Cloudflare in Europe.",
+      "## 2. BGP Optimizes for Policy & AS-Path, Not Kilometers",
+      "BGP does not measure physical distance or latency. It evaluates **Local Preference** and **AS-Path length**. If an Indian ISP's upstream carrier announces a shorter AS-path (or a commercially cheaper route) whose nearest Cloudflare ingress happens to be **Paris (`CDG`)** or **Marseille (`MRS`)**, BGP happily sends every packet 7,000+ km across submarine cables and back.",
+      "## 3. Submarine Cable Faults & Traffic Engineering",
+      "India's international connectivity relies heavily on subsea cables running through the Red Sea and Mediterranean corridors. Whenever a cable experiences a cut, maintenance window, or congestion, carriers re-balance routes across backup backbones. Those emergency routing tables frequently shift Indian eyeball networks onto European transit gateways before Cloudflare's edge ever sees the packet.",
+      "## How to Verify It Yourself in 10 Seconds",
+      "Whenever a site feels mysteriously slow, you can check which Cloudflare PoP you are hitting directly in your browser or terminal:\n\n1. Open `https://yourdomain.com/cdn-cgi/trace` and look at the `colo=` line (`BOM` = Mumbai, `DEL` = Delhi, `CDG` = Paris, `SIN` = Singapore).\n2. Run `mtr` or `traceroute` to see the exact Autonomous System (AS) hop where your ISP exits India.\n3. Compare with **Cloudflare WARP** enabled — WARP often forces traffic onto an optimized local tunnel (`BOM`/`DEL`), immediately confirming whether the bottleneck is your ISP's BGP table.",
+      "## Key Takeaway for Developers",
+      "Even with a global CDN in front of your app, your users' real-world latency is still at the mercy of last-mile **ISP peering and BGP routing**. Monitoring regional latency from actual Indian residential networks — not just synthetic cloud checks — is essential if your product serves Indian users at scale.",
+    ],
+  },
+  {
     id: "LOG-001",
     slug: "building-custom-smtp-server",
     title: "Building a Custom SMTP Server from Scratch",
