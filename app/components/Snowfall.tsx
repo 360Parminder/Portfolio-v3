@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface Snowflake {
   x: number;
@@ -137,6 +137,10 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
   return sprite;
 }
 
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 2.5;
+const SPEED_STEP = 0.25;
+
 /**
  * Full-viewport ambient crystalline snowfall overlay rendered via HTML5 Canvas.
  * 6-pointed crystal snowflakes gently drift, rotate, collect along the top edges
@@ -144,6 +148,18 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
  */
 export function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isSnowing, setIsSnowing] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const isSnowingRef = useRef(true);
+  const speedRef = useRef(1);
+
+  useEffect(() => {
+    isSnowingRef.current = isSnowing;
+  }, [isSnowing]);
+
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -424,6 +440,12 @@ export function Snowfall() {
     const render = () => {
       ctx.clearRect(0, 0, width, height);
 
+      if (!isSnowingRef.current) {
+        animationFrameId = window.requestAnimationFrame(render);
+        return;
+      }
+
+      const speedMul = speedRef.current;
       const sprites = isDarkTheme ? darkSprites : lightSprites;
 
       const visibleSurfaces: Array<{ rect: DOMRect; snow: SurfaceSnow }> = [];
@@ -444,11 +466,11 @@ export function Snowfall() {
       }
 
       for (const flake of flakes) {
-        flake.swayPhase += flake.swaySpeed;
-        flake.rotation += flake.rotationSpeed;
+        flake.swayPhase += flake.swaySpeed * speedMul;
+        flake.rotation += flake.rotationSpeed * speedMul;
         flake.prevY = flake.y;
-        flake.y += flake.speedY;
-        flake.x += flake.speedX + Math.sin(flake.swayPhase) * 0.35;
+        flake.y += flake.speedY * speedMul;
+        flake.x += (flake.speedX + Math.sin(flake.swayPhase) * 0.35) * speedMul;
 
         // Check collision with top edge of visible cards (only below navbar)
         let landed = false;
@@ -554,16 +576,152 @@ export function Snowfall() {
     };
   }, []);
 
+  const decreaseSpeed = () => {
+    setSpeed((prev) => Math.max(MIN_SPEED, Number((prev - SPEED_STEP).toFixed(2))));
+    if (!isSnowing) setIsSnowing(true);
+  };
+
+  const increaseSpeed = () => {
+    setSpeed((prev) => Math.min(MAX_SPEED, Number((prev + SPEED_STEP).toFixed(2))));
+    if (!isSnowing) setIsSnowing(true);
+  };
+
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        inset: 0,
-        pointerEvents: "none",
-        position: "fixed",
-        zIndex: 50,
-      }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        style={{
+          inset: 0,
+          pointerEvents: "none",
+          position: "fixed",
+          zIndex: 50,
+        }}
+      />
+
+      {/* CAD Snow Controls: Stop / Start & Speed (- / +) */}
+      <div
+        role="group"
+        aria-label="Snowfall controls"
+        style={{
+          alignItems: "center",
+          backdropFilter: "blur(8px)",
+          backgroundColor: "var(--background)",
+          border: "1px solid var(--line-stroke-accent)",
+          borderRadius: "4px",
+          bottom: "16px",
+          boxShadow: "0 2px 10px rgba(0, 0, 0, 0.14)",
+          color: "var(--foreground)",
+          display: "inline-flex",
+          fontFamily: "var(--font-geist-mono)",
+          fontSize: "10px",
+          gap: "6px",
+          left: "16px",
+          letterSpacing: "0.06em",
+          padding: "5px 8px",
+          position: "fixed",
+          zIndex: 51,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setIsSnowing((prev) => !prev)}
+          title={isSnowing ? "Stop snow" : "Start snow"}
+          aria-label={isSnowing ? "Stop snow" : "Start snow"}
+          style={{
+            alignItems: "center",
+            background: "transparent",
+            border: "none",
+            color: isSnowing ? "var(--foreground)" : "var(--nav-link)",
+            cursor: "pointer",
+            display: "inline-flex",
+            gap: "5px",
+            padding: "2px 4px",
+          }}
+        >
+          <span
+            style={{
+              backgroundColor: isSnowing ? "#38bdf8" : "var(--nav-link)",
+              borderRadius: "50%",
+              boxShadow: isSnowing ? "0 0 6px #38bdf8" : "none",
+              display: "inline-block",
+              height: "6px",
+              width: "6px",
+            }}
+          />
+          <span>{isSnowing ? "STOP" : "SNOW"}</span>
+        </button>
+
+        <span
+          style={{
+            backgroundColor: "var(--line-stroke-accent)",
+            height: "12px",
+            width: "1px",
+          }}
+        />
+
+        <span style={{ color: "var(--nav-link)", fontSize: "9px" }}>SPD</span>
+
+        <button
+          type="button"
+          onClick={decreaseSpeed}
+          disabled={isSnowing && speed <= MIN_SPEED}
+          title="Decrease snow speed"
+          aria-label="Decrease snow speed"
+          style={{
+            alignItems: "center",
+            backgroundColor: "var(--line-fill)",
+            border: "1px solid var(--line-stroke)",
+            borderRadius: "2px",
+            color: "var(--foreground)",
+            cursor: isSnowing && speed <= MIN_SPEED ? "not-allowed" : "pointer",
+            display: "inline-flex",
+            fontSize: "12px",
+            fontWeight: 700,
+            height: "20px",
+            justifyContent: "center",
+            opacity: isSnowing && speed <= MIN_SPEED ? 0.4 : 1,
+            width: "20px",
+          }}
+        >
+          −
+        </button>
+
+        <span
+          style={{
+            color: isSnowing ? "var(--foreground)" : "var(--nav-link)",
+            minWidth: "34px",
+            textAlign: "center",
+          }}
+        >
+          {speed.toFixed(2).replace(/\.00$/, "").replace(/(\.\d)0$/, "$1")}x
+        </span>
+
+        <button
+          type="button"
+          onClick={increaseSpeed}
+          disabled={isSnowing && speed >= MAX_SPEED}
+          title="Increase snow speed"
+          aria-label="Increase snow speed"
+          style={{
+            alignItems: "center",
+            backgroundColor: "var(--line-fill)",
+            border: "1px solid var(--line-stroke)",
+            borderRadius: "2px",
+            color: "var(--foreground)",
+            cursor: isSnowing && speed >= MAX_SPEED ? "not-allowed" : "pointer",
+            display: "inline-flex",
+            fontSize: "12px",
+            fontWeight: 700,
+            height: "20px",
+            justifyContent: "center",
+            opacity: isSnowing && speed >= MAX_SPEED ? 0.4 : 1,
+            width: "20px",
+          }}
+        >
+          +
+        </button>
+      </div>
+    </>
   );
 }
