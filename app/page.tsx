@@ -1628,14 +1628,14 @@ function CadProjects() {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
             style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "36px",
-              padding: "24px 20px",
               backgroundColor: "var(--background)",
+              display: "grid",
+              gap: "16px",
+              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+              padding: "16px",
             }}
           >
-            {projects.slice(0, 3).map((prj, i) => {
+            {projects.map((prj, i) => {
               const meta = projectCardMeta[prj.name] || {
                 brandColor: "#3b82f6",
                 bgGradient: "linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(37, 99, 235, 0.2) 100%)",
@@ -3493,14 +3493,92 @@ function HeroAgeNote({
   );
 }
 
+type GazeGridPos = { col: 0 | 1 | 2; row: 0 | 1 | 2 };
+
+const GAZE_X_OFFSETS = [-9.8, -134.1, -257.3] as const;
+const GAZE_Y_OFFSETS = [-9.8, -134.1, -257.3] as const;
+
+const REACTION_X_OFFSETS = [-9.8, -133.2, -256.0] as const;
+const REACTION_Y_OFFSETS = [-14.1, -133.2, -253.5] as const;
+
+const CLICK_COUNT_REACTIONS: GazeGridPos[] = [
+  { col: 0, row: 0 }, // 1 click: Happy sparkle smile
+  { col: 1, row: 0 }, // 2 clicks: Super happy star
+  { col: 2, row: 0 }, // 3 clicks: Blushing heart
+  { col: 0, row: 1 }, // 4 clicks: Cry / sad tear
+  { col: 2, row: 1 }, // 5 clicks: Surprised (!)
+  { col: 2, row: 2 }, // 6 clicks: Tears of joy
+  { col: 1, row: 2 }, // 7 clicks: Dizzy / confused (?)
+  { col: 1, row: 1 }, // 8 clicks: Angry / fired up
+  { col: 0, row: 2 }, // 9 clicks: Sleepy (zZZ)
+];
+
+function getGazeGridPos(dx: number, dy: number): GazeGridPos {
+  const threshold = 48;
+  const col: 0 | 1 | 2 = dx < -threshold ? 0 : dx > threshold ? 2 : 1;
+  const row: 0 | 1 | 2 = dy < -threshold ? 0 : dy > threshold ? 2 : 1;
+  return { col, row };
+}
+
 function CadHeroProfileTarget() {
   const { draftEpoch, instantDone, isResetting } = useCadDraft();
   const isDrawing = !instantDone && !isResetting;
-  const [useAltProfile, setUseAltProfile] = useState(false);
+  const [gazePos, setGazePos] = useState<GazeGridPos>({ col: 1, row: 1 });
+  const [reactionPos, setReactionPos] = useState<GazeGridPos | null>(null);
+  const [bounceKey, setBounceKey] = useState(0);
+  const profileCircleRef = useRef<HTMLDivElement | null>(null);
+  const burstCountRef = useRef(0);
+  const burstTimerRef = useRef<number | null>(null);
+  const resetReactionTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const preload = new window.Image();
+    preload.src = "/profile-reactions-grid.jpg";
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const el = profileCircleRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const next = getGazeGridPos(e.clientX - cx, e.clientY - cy);
+      setGazePos((prev) =>
+        prev.col === next.col && prev.row === next.row ? prev : next
+      );
+    };
+
+    const handlePointerLeave = () => {
+      setGazePos({ col: 1, row: 1 });
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.addEventListener("mouseleave", handlePointerLeave);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("mouseleave", handlePointerLeave);
+      if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+      if (resetReactionTimerRef.current !== null) window.clearTimeout(resetReactionTimerRef.current);
+    };
+  }, []);
 
   const handleProfileClick = () => {
     playProfileSwitchSound();
-    setUseAltProfile((prev) => !prev);
+
+    if (burstTimerRef.current !== null) window.clearTimeout(burstTimerRef.current);
+    if (resetReactionTimerRef.current !== null) window.clearTimeout(resetReactionTimerRef.current);
+
+    burstCountRef.current += 1;
+    const idx = (burstCountRef.current - 1) % CLICK_COUNT_REACTIONS.length;
+    setReactionPos(CLICK_COUNT_REACTIONS[idx]);
+    setBounceKey((prev) => prev + 1);
+
+    burstTimerRef.current = window.setTimeout(() => {
+      burstCountRef.current = 0;
+    }, 550);
+
+    resetReactionTimerRef.current = window.setTimeout(() => {
+      setReactionPos(null);
+    }, 1000);
   };
 
   return (
@@ -3832,12 +3910,13 @@ function CadHeroProfileTarget() {
       />
 
       {/* Inner solid border + clickable profile photo reveal */}
-      <div
+      <motion.div
+        ref={profileCircleRef}
         role="button"
         tabIndex={0}
         data-no-pen-click="true"
-        aria-label="Switch profile photo"
-        title="Click to switch photo"
+        aria-label="React with profile avatar"
+        title="Click or multi-click for reactions"
         onClick={handleProfileClick}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
@@ -3845,6 +3924,7 @@ function CadHeroProfileTarget() {
             handleProfileClick();
           }
         }}
+        whileTap={{ scale: 0.88 }}
         className={clsx("relative", "overflow-hidden")}
         style={{
           borderRadius: "50%",
@@ -3876,18 +3956,44 @@ function CadHeroProfileTarget() {
           }
           style={{ inset: 0, position: "absolute" }}
         >
-          <Image
-            src={useAltProfile ? "/profile-alt.jpg" : "/profile.jpg"}
-            alt="Parminder Singh profile photo"
-            fill
-            style={{
-              objectFit: "cover",
-              objectPosition: useAltProfile ? "center 22%" : "center 30%",
-            }}
-            priority
-            fetchPriority="high"
-            sizes="104px"
-          />
+          {reactionPos ? (
+            <motion.div
+              key={`reaction-${bounceKey}`}
+              role="img"
+              aria-label="Parminder Singh avatar reaction"
+              initial={{ scaleX: 1.06, scaleY: 0.9, y: 0 }}
+              animate={{
+                scaleX: [1.06, 0.96, 1.02, 1],
+                scaleY: [0.9, 1.08, 0.97, 1],
+                y: [0, -3, 1, 0],
+              }}
+              transition={{ duration: 0.32, ease: [0.34, 1.56, 0.64, 1] }}
+              style={{
+                backgroundImage: 'url("/profile-reactions-grid.jpg")',
+                backgroundPosition: `${REACTION_X_OFFSETS[reactionPos.col]}px ${REACTION_Y_OFFSETS[reactionPos.row]}px`,
+                backgroundRepeat: "no-repeat",
+                backgroundSize: "371.1px 371.1px",
+                height: "104px",
+                imageRendering: "pixelated",
+                transformOrigin: "bottom center",
+                width: "104px",
+              }}
+            />
+          ) : (
+            <div
+              role="img"
+              aria-label="Parminder Singh cursor-tracking avatar"
+              style={{
+                backgroundImage: 'url("/profile-gaze-grid.jpg")',
+                backgroundPosition: `${GAZE_X_OFFSETS[gazePos.col]}px ${GAZE_Y_OFFSETS[gazePos.row]}px`,
+                backgroundRepeat: "no-repeat",
+                backgroundSize: "371.1px 371.1px",
+                height: "104px",
+                imageRendering: "pixelated",
+                width: "104px",
+              }}
+            />
+          )}
         </motion.div>
 
         {/* Inner border circle trace */}
@@ -3939,7 +4045,7 @@ function CadHeroProfileTarget() {
             zIndex: 5,
           }}
         />
-      </div>
+      </motion.div>
     </div>
   );
 }
