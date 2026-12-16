@@ -261,36 +261,6 @@ export default function BlogPage() {
                   e.currentTarget.style.backgroundColor = "var(--background)";
                 }}
               >
-                {/* Category icon */}
-                <div
-                  style={{
-                    width: "32px",
-                    height: "32px",
-                    border: `1px solid ${catColor}`,
-                    borderRadius: "6px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                    backgroundColor: "var(--line-fill-accent)",
-                    marginTop: "2px",
-                  }}
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke={catColor}
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M12 20h9" />
-                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                  </svg>
-                </div>
-
                 {/* Content */}
                 <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "4px" }}>
                   {/* Title row */}
