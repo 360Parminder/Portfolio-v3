@@ -53,6 +53,7 @@ export const blogPosts: BlogPost[] = [
     excerpt:
       "A deep dive into how I architected and built a fully custom SMTP server for Kosh — handling mail routing, DNS records, DKIM signing, SPF validation, and scaling to thousands of concurrent connections.",
     tags: ["SMTP", "Node.js", "DNS", "Networking"],
+    coverImage: "/smtp-server-cover.jpg",
     content: [
       "When I started building Kosh, I knew from day one that I didn't want to rely on third-party email delivery services. I wanted full control over the mail pipeline — from the moment an email is composed to the second it lands in the recipient's inbox.",
       "## Why Build Your Own SMTP Server?",
@@ -78,6 +79,7 @@ export const blogPosts: BlogPost[] = [
     excerpt:
       "The thought process behind choosing a brutalist, blueprint-inspired aesthetic for my portfolio — drawing from technical drawings, engineering schematics, and modernist typography.",
     tags: ["Design", "CSS", "UI/UX", "Portfolio"],
+    coverImage: "/cad-design-cover.jpg",
     content: [
       "Every developer portfolio looks the same. Gradient blobs, glass cards, smooth rounded corners. I wanted mine to feel different — like opening a technical blueprint or an engineering specification document.",
       "## The Inspiration",
@@ -103,6 +105,7 @@ export const blogPosts: BlogPost[] = [
     excerpt:
       "How I designed the real-time messaging layer for Kosh's chat-like email interface — connection pooling, room management, presence indicators, and handling reconnections gracefully.",
     tags: ["Socket.io", "WebSocket", "Architecture", "Node.js"],
+    coverImage: "/realtime-chat-cover.jpg",
     content: [
       "Kosh's signature feature is its chat-like email interface. Emails don't feel like emails — they feel like conversations. To make this work, I needed a robust real-time layer that could handle presence, typing indicators, read receipts, and instant message delivery.",
       "## Why Socket.io?",
@@ -128,6 +131,7 @@ export const blogPosts: BlogPost[] = [
     excerpt:
       "My end-to-end workflow for translating Figma designs into pixel-perfect, responsive React components — component-driven architecture, design tokens, and motion choreography.",
     tags: ["Figma", "React", "Workflow", "Motion"],
+    coverImage: "/figma-to-code-cover.jpg",
     content: [
       "Bridging the gap between design and code is one of the hardest problems in frontend development. Over the past two years, I've refined a workflow that minimizes translation loss and keeps designs pixel-perfect.",
       "## Step 1: Design Tokens First",
@@ -153,6 +157,7 @@ export const blogPosts: BlogPost[] = [
     excerpt:
       "Key takeaways from deploying production applications on AWS — EC2 instance sizing, S3 + CloudFront CDN setup, RDS vs self-managed databases, and cost optimization strategies.",
     tags: ["AWS", "DevOps", "Cloud", "Infrastructure"],
+    coverImage: "/aws-blog-cover.jpg",
     content: [
       "I've deployed several production applications on AWS over the past year. Here are the lessons that cost me the most time (and money) to learn.",
       "## Right-Sizing EC2 Instances",
