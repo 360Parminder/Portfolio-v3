@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 
-interface Snowflake {
+type WeatherMode = "snow" | "rain" | "sand" | "off";
+
+interface Particle {
   x: number;
   y: number;
   prevY: number;
-  radius: number;
+  size: number;
   speedY: number;
   speedX: number;
   opacity: number;
@@ -17,37 +19,56 @@ interface Snowflake {
   variant: number;
 }
 
-interface SurfaceSnow {
+interface SurfaceAccumulation {
   heights: Float32Array;
   width: number;
+  glassCanvas: HTMLCanvasElement;
+  glassCtx: CanvasRenderingContext2D | null;
+  glassWidth: number;
+  glassHeight: number;
+  glassTick: number;
 }
 
-interface DroppedClump {
+interface SideDrop {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  radius: number;
+  size: number;
   opacity: number;
   rotation: number;
   rotationSpeed: number;
   variant: number;
+  kind: "snow" | "rain" | "sand";
 }
 
-const BIN_WIDTH = 4; // px per heightmap sample
-const MAX_PILE_HEIGHT = 11; // max snowcap height in px
-const MAX_SLOPE_DIFF = 1.1; // smooths steep peaks into soft rounded drifts
-const EDGE_SPILL_THRESHOLD = 1.1; // height at box corners before snow spills off the sides
+interface SplashRipple {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  opacity: number;
+}
+
+const BIN_WIDTH = 4;
+const MAX_SNOW_HEIGHT = 11;
+const MAX_SAND_HEIGHT = 10;
+const MAX_RAIN_HEIGHT = 3.6;
+const MAX_SLOPE_DIFF = 1.1;
+const EDGE_SPILL_THRESHOLD = 1.1;
 const CRYSTAL_VARIANTS = 4;
-const SPRITE_SIZE = 32; // offscreen HiDPI crystal sprite size
+const SPRITE_SIZE = 32;
+
+const MIN_SPEED = 0.25;
+const MAX_SPEED = 2.5;
+const SPEED_STEP = 0.25;
 
 /**
- * Pre-renders an intricate 6-pointed crystalline snowflake onto an offscreen canvas
- * so 60fps rotation + rendering stays ultra-fast.
+ * Pre-renders an intricate 6-pointed crystalline snowflake onto an offscreen canvas.
  */
 function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElement {
   const sprite = document.createElement("canvas");
-  const scale = 2; // 2x for crisp retina rendering
+  const scale = 2;
   sprite.width = SPRITE_SIZE * scale;
   sprite.height = SPRITE_SIZE * scale;
 
@@ -66,7 +87,6 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
   sctx.lineCap = "round";
   sctx.lineJoin = "round";
 
-  // Subtle icy glow
   if (isDark) {
     sctx.shadowColor = "rgba(186, 230, 253, 0.55)";
     sctx.shadowBlur = 3;
@@ -76,7 +96,6 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
     sctx.save();
     sctx.rotate((arm * Math.PI) / 3);
 
-    // Main crystal spine
     sctx.strokeStyle = primary;
     sctx.lineWidth = variant === 2 ? 1.15 : 1.05;
     sctx.beginPath();
@@ -84,7 +103,6 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
     sctx.lineTo(0, -armLen);
     sctx.stroke();
 
-    // Inner & outer dendritic V-branches
     sctx.strokeStyle = highlight;
     sctx.lineWidth = 0.85;
 
@@ -108,7 +126,6 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
       sctx.stroke();
     }
 
-    // Optional crystal tip diamond on variant 1 & 3
     if (variant === 1 || variant === 3) {
       sctx.fillStyle = primary;
       sctx.beginPath();
@@ -119,7 +136,6 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
     sctx.restore();
   }
 
-  // Central hexagonal crystal core
   sctx.strokeStyle = primary;
   sctx.lineWidth = 0.8;
   sctx.beginPath();
@@ -137,29 +153,161 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
   return sprite;
 }
 
-const MIN_SPEED = 0.25;
-const MAX_SPEED = 2.5;
-const SPEED_STEP = 0.25;
-
 /**
- * Full-viewport ambient crystalline snowfall overlay rendered via HTML5 Canvas.
- * 6-pointed crystal snowflakes gently drift, rotate, collect along the top edges
- * of `[data-snow-surface="true"]` cards, and spill off the sides when piled up.
+ * Full-viewport multi-weather overlay rendered via HTML5 Canvas.
+ * Supports Crystal Snow, Rain (with water puddles & dripping droplets),
+ * and Sandstorm (with wind-sculpted sand dunes on cards), plus speed & stop controls.
  */
 export function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isSnowing, setIsSnowing] = useState(true);
+  const [weather, setWeather] = useState<WeatherMode>("snow");
   const [speed, setSpeed] = useState(1);
-  const isSnowingRef = useRef(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const weatherRef = useRef<WeatherMode>("snow");
   const speedRef = useRef(1);
+  const resetSignalRef = useRef(0);
+  const wipeTriggerRef = useRef(0);
+
+  // Ambient Web Audio API nodes for Rain & Sandstorm
+  const audioRef = useRef<{
+    ctx: AudioContext;
+    mainGain: GainNode;
+    filter: BiquadFilterNode;
+    hissGain: GainNode;
+    lfoGain: GainNode;
+    lfo: OscillatorNode;
+  } | null>(null);
+
+  const syncWeatherAudio = (
+    nextWeather: WeatherMode,
+    nextSpeed: number,
+    muted: boolean,
+    allowCreate = false
+  ) => {
+    try {
+      let engine = audioRef.current;
+
+      if (!engine && allowCreate && (nextWeather === "rain" || nextWeather === "sand") && !muted) {
+        const AudioContextClass =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioContextClass) return;
+
+        const actx = new AudioContextClass();
+        const bufferLen = actx.sampleRate * 3;
+        const noiseBuffer = actx.createBuffer(1, bufferLen, actx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        // Pink-ish noise for warm rain & wind texture
+        let b0 = 0;
+        let b1 = 0;
+        let b2 = 0;
+        for (let i = 0; i < bufferLen; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.997 * b0 + white * 0.029;
+          b1 = 0.985 * b1 + white * 0.032;
+          b2 = 0.95 * b2 + white * 0.048;
+          data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 0.65));
+        }
+
+        const source = actx.createBufferSource();
+        source.buffer = noiseBuffer;
+        source.loop = true;
+
+        const filter = actx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 1400;
+
+        const mainGain = actx.createGain();
+        mainGain.gain.value = 0;
+
+        // Secondary high-frequency sand-hiss / rain-sizzle layer
+        const hissFilter = actx.createBiquadFilter();
+        hissFilter.type = "highpass";
+        hissFilter.frequency.value = 3200;
+
+        const hissGain = actx.createGain();
+        hissGain.gain.value = 0;
+
+        // Slow LFO for sandstorm wind gusts
+        const lfo = actx.createOscillator();
+        lfo.type = "sine";
+        lfo.frequency.value = 0.3;
+        const lfoGain = actx.createGain();
+        lfoGain.gain.value = 0;
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(filter.frequency);
+
+        source.connect(filter);
+        filter.connect(mainGain);
+        mainGain.connect(actx.destination);
+
+        source.connect(hissFilter);
+        hissFilter.connect(hissGain);
+        hissGain.connect(actx.destination);
+
+        source.start();
+        lfo.start();
+
+        engine = { ctx: actx, mainGain, filter, hissGain, lfoGain, lfo };
+        audioRef.current = engine;
+      }
+
+      if (!engine) return;
+      if (engine.ctx.state === "suspended" && allowCreate) {
+        engine.ctx.resume().catch(() => {});
+      }
+
+      const now = engine.ctx.currentTime;
+      if (muted || nextWeather === "snow" || nextWeather === "off") {
+        engine.mainGain.gain.setTargetAtTime(0, now, 0.14);
+        engine.hissGain.gain.setTargetAtTime(0, now, 0.14);
+        engine.lfoGain.gain.setTargetAtTime(0, now, 0.14);
+        return;
+      }
+
+      if (nextWeather === "rain") {
+        engine.filter.type = "lowpass";
+        engine.filter.Q.setTargetAtTime(0.65, now, 0.1);
+        engine.filter.frequency.setTargetAtTime(900 + nextSpeed * 950, now, 0.12);
+        engine.lfoGain.gain.setTargetAtTime(0, now, 0.1);
+        engine.mainGain.gain.setTargetAtTime(Math.min(0.24, 0.04 + nextSpeed * 0.075), now, 0.14);
+        engine.hissGain.gain.setTargetAtTime(Math.min(0.06, 0.008 + nextSpeed * 0.02), now, 0.14);
+      } else if (nextWeather === "sand") {
+        engine.filter.type = "bandpass";
+        engine.filter.Q.setTargetAtTime(1.8, now, 0.1);
+        engine.filter.frequency.setTargetAtTime(240 + nextSpeed * 260, now, 0.14);
+        engine.lfo.frequency.setTargetAtTime(0.18 + nextSpeed * 0.22, now, 0.14);
+        engine.lfoGain.gain.setTargetAtTime(75 + nextSpeed * 65, now, 0.14);
+        engine.mainGain.gain.setTargetAtTime(Math.min(0.26, 0.05 + nextSpeed * 0.08), now, 0.14);
+        engine.hissGain.gain.setTargetAtTime(Math.min(0.045, 0.006 + nextSpeed * 0.015), now, 0.14);
+      }
+    } catch {
+      // ignore browser audio policy errors
+    }
+  };
 
   useEffect(() => {
-    isSnowingRef.current = isSnowing;
-  }, [isSnowing]);
+    weatherRef.current = weather;
+    resetSignalRef.current += 1;
+  }, [weather]);
+
+  useEffect(() => {
+    syncWeatherAudio(weather, speed, isMuted, weather === "rain" || weather === "sand");
+  }, [weather, speed, isMuted]);
 
   useEffect(() => {
     speedRef.current = speed;
   }, [speed]);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.ctx.close().catch(() => {});
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -185,8 +333,30 @@ export function Snowfall() {
       createCrystalSprite(i, false)
     );
 
-    const surfaceMap = new WeakMap<HTMLElement, SurfaceSnow>();
+    let surfaceMap = new WeakMap<HTMLElement, SurfaceAccumulation>();
     let trackedSurfaces: HTMLElement[] = [];
+    let lastResetSignal = resetSignalRef.current;
+    let lastWipeTrigger = wipeTriggerRef.current;
+
+    const mascotImg = new window.Image();
+    mascotImg.src = "/wipe-mascot-sheet.png";
+    let mascotLoaded = false;
+    mascotImg.onload = () => {
+      mascotLoaded = true;
+    };
+
+    interface WipeJob {
+      phase: "drop" | "sweepTop" | "sweepGlass" | "ascend";
+      targets: HTMLElement[];
+      cardIndex: number;
+      x: number;
+      y: number;
+      sweepDir: 1 | -1;
+      pass: number;
+      bobPhase: number;
+    }
+
+    let wipeJob: WipeJob | null = null;
 
     const refreshSurfaces = () => {
       trackedSurfaces = Array.from(
@@ -194,16 +364,36 @@ export function Snowfall() {
       );
     };
 
-    const getOrCreateSurface = (el: HTMLElement, elWidth: number): SurfaceSnow => {
+    const getOrCreateSurface = (
+      el: HTMLElement,
+      elWidth: number,
+      elHeight: number
+    ): SurfaceAccumulation => {
       const bins = Math.max(4, Math.ceil(elWidth / BIN_WIDTH) + 1);
+      const gw = Math.max(36, Math.round(elWidth / 5));
+      const gh = Math.max(20, Math.round(elHeight / 5));
       const existing = surfaceMap.get(el);
-      if (existing && Math.abs(existing.width - elWidth) < BIN_WIDTH * 2) {
+      if (
+        existing &&
+        Math.abs(existing.width - elWidth) < BIN_WIDTH * 2 &&
+        Math.abs(existing.glassHeight - gh) < 8
+      ) {
         return existing;
       }
 
-      const next: SurfaceSnow = {
+      const glassCanvas = document.createElement("canvas");
+      glassCanvas.width = gw;
+      glassCanvas.height = gh;
+      const glassCtx = glassCanvas.getContext("2d");
+
+      const next: SurfaceAccumulation = {
         heights: new Float32Array(bins),
         width: elWidth,
+        glassCanvas,
+        glassCtx,
+        glassWidth: gw,
+        glassHeight: gh,
+        glassTick: 0,
       };
 
       if (existing) {
@@ -211,6 +401,9 @@ export function Snowfall() {
         for (let i = 0; i < bins; i++) {
           const srcIdx = Math.min(existing.heights.length - 1, Math.floor(i * ratio));
           next.heights[i] = existing.heights[srcIdx];
+        }
+        if (glassCtx) {
+          glassCtx.drawImage(existing.glassCanvas, 0, 0, gw, gh);
         }
       }
 
@@ -244,14 +437,14 @@ export function Snowfall() {
     updateThemeState();
     refreshSurfaces();
 
-    const flakeCount = Math.min(95, Math.max(42, Math.floor((width * height) / 17000)));
-    const flakes: Snowflake[] = Array.from({ length: flakeCount }, () => {
+    const poolSize = Math.min(180, Math.max(80, Math.floor((width * height) / 10000)));
+    const particles: Particle[] = Array.from({ length: poolSize }, () => {
       const y = Math.random() * height;
       return {
         x: Math.random() * width,
         y,
         prevY: y,
-        radius: 3.4 + Math.random() * 4.2,
+        size: 3.4 + Math.random() * 4.2,
         speedY: 0.42 + Math.random() * 0.85,
         speedX: (Math.random() - 0.5) * 0.25,
         opacity: 0.45 + Math.random() * 0.5,
@@ -263,50 +456,116 @@ export function Snowfall() {
       };
     });
 
-    const droppedClumps: DroppedClump[] = [];
+    const sideDrops: SideDrop[] = [];
+    const ripples: SplashRipple[] = [];
 
-    const spawnSideClump = (x: number, y: number, dir: -1 | 1, sizeBoost = 0) => {
-      if (droppedClumps.length > 120) return;
-      droppedClumps.push({
+    const spawnSideDrop = (
+      x: number,
+      y: number,
+      dir: -1 | 1,
+      kind: "snow" | "rain" | "sand",
+      sizeBoost = 0
+    ) => {
+      if (sideDrops.length > 140) return;
+      sideDrops.push({
         x: x + dir * (1 + Math.random() * 2),
         y,
-        vx: dir * (0.38 + Math.random() * 0.65),
-        vy: 0.25 + Math.random() * 0.45,
-        radius: 2.8 + Math.random() * 2.4 + sizeBoost,
-        opacity: 0.78 + Math.random() * 0.2,
+        vx:
+          kind === "rain"
+            ? dir * (0.2 + Math.random() * 0.35)
+            : kind === "sand"
+            ? dir * (0.8 + Math.random() * 1.1)
+            : dir * (0.38 + Math.random() * 0.65),
+        vy: kind === "rain" ? 0.6 + Math.random() * 0.8 : 0.25 + Math.random() * 0.45,
+        size:
+          kind === "rain"
+            ? 1.5 + Math.random() * 1.2
+            : kind === "sand"
+            ? 1.3 + Math.random() * 1.3 + sizeBoost * 0.4
+            : 2.8 + Math.random() * 2.4 + sizeBoost,
+        opacity: kind === "rain" ? 0.72 : 0.8 + Math.random() * 0.18,
         rotation: Math.random() * Math.PI * 2,
         rotationSpeed: dir * (0.03 + Math.random() * 0.05),
         variant: Math.floor(Math.random() * CRYSTAL_VARIANTS),
+        kind,
       });
     };
 
-    const respawnFlake = (flake: Snowflake) => {
-      flake.y = -flake.radius * 2 - Math.random() * 14;
-      flake.prevY = flake.y;
-      flake.x = Math.random() * width;
+    const respawnParticle = (p: Particle, mode: WeatherMode) => {
+      if (mode === "sand") {
+        // Sand blows in from top and left edge
+        if (Math.random() < 0.45) {
+          p.x = -12 - Math.random() * 40;
+          p.y = Math.random() * height;
+        } else {
+          p.x = Math.random() * width;
+          p.y = -12 - Math.random() * 24;
+        }
+        p.prevY = p.y;
+        return;
+      }
+
+      p.y = -p.size * 2 - Math.random() * 20;
+      p.prevY = p.y;
+      p.x = Math.random() * width;
     };
 
-    const depositSnow = (
-      surface: SurfaceSnow,
+    const depositOnSurface = (
+      surface: SurfaceAccumulation,
       rect: DOMRect,
       localX: number,
-      radius: number
+      pSize: number,
+      mode: "snow" | "rain" | "sand"
     ) => {
       const heights = surface.heights;
       const len = heights.length;
       const centerBin = Math.floor(localX / BIN_WIDTH);
       if (centerBin < 0 || centerBin >= len) return;
 
-      // Deposit snow at impact bin & immediate neighbors for organic mounding
-      const amount = 0.55 + radius * 0.14;
+      if (mode === "rain") {
+        // Rain forms shallow water beads/puddles and splashes, then drips off edges
+        const amount = 0.24;
+        for (let offset = -2; offset <= 2; offset++) {
+          const idx = centerBin + offset;
+          if (idx < 0 || idx >= len) continue;
+          const falloff = offset === 0 ? 1 : Math.abs(offset) === 1 ? 0.75 : 0.4;
+          heights[idx] = Math.min(MAX_RAIN_HEIGHT, heights[idx] + amount * falloff);
+        }
+
+        if (ripples.length < 40 && Math.random() < 0.55) {
+          ripples.push({
+            x: rect.left + localX,
+            y: rect.top - heights[centerBin] * 0.4,
+            radius: 1.2,
+            maxRadius: 6 + Math.random() * 5,
+            opacity: 0.75,
+          });
+        }
+
+        // Drip water droplets down off the card edges/corners when water collects
+        if (heights[centerBin] >= 1.8 && Math.random() < 0.42) {
+          const dropLeft = centerBin < len * 0.5;
+          heights[centerBin] = Math.max(0, heights[centerBin] - 0.35);
+          spawnSideDrop(
+            dropLeft ? rect.left + 2 : rect.right - 2,
+            rect.top + 1,
+            dropLeft ? -1 : 1,
+            "rain"
+          );
+        }
+        return;
+      }
+
+      const maxH = mode === "sand" ? MAX_SAND_HEIGHT : MAX_SNOW_HEIGHT;
+      const amount = mode === "sand" ? 0.42 + pSize * 0.1 : 0.55 + pSize * 0.14;
+
       for (let offset = -2; offset <= 2; offset++) {
         const idx = centerBin + offset;
         if (idx < 0 || idx >= len) continue;
         const falloff = offset === 0 ? 1 : Math.abs(offset) === 1 ? 0.68 : 0.28;
-        heights[idx] = Math.min(MAX_PILE_HEIGHT, heights[idx] + amount * falloff);
+        heights[idx] = Math.min(maxH, heights[idx] + amount * falloff);
       }
 
-      // Local relaxation pass to keep snowdrifts smooth & push excess toward edges
       const start = Math.max(1, centerBin - 7);
       const end = Math.min(len - 2, centerBin + 7);
       for (let i = start; i <= end; i++) {
@@ -324,38 +583,37 @@ export function Snowfall() {
         }
       }
 
-      // Once snow gets some height (~3.2px), slide excess snow off the nearer side without waiting for full height
-      if (heights[centerBin] >= 3.2) {
-        const dropLeft = centerBin < len * 0.5;
+      // Slide excess snow/sand off the sides after building a modest layer
+      if (heights[centerBin] >= 3.0) {
+        const dropLeft = mode === "sand" ? Math.random() < 0.2 : centerBin < len * 0.5;
         const edgeIdx = dropLeft ? 0 : len - 1;
         const innerIdx = dropLeft ? Math.min(len - 1, 1) : Math.max(0, len - 2);
-        const slideChance = heights[centerBin] >= 7 ? 0.72 : 0.48;
+        const slideChance = heights[centerBin] >= 6.5 ? 0.72 : 0.48;
         if (heights[edgeIdx] > 0.7 || Math.random() < slideChance) {
           heights[centerBin] = Math.max(0, heights[centerBin] - 0.45);
-          heights[innerIdx] = Math.min(MAX_PILE_HEIGHT, heights[innerIdx] + 0.25);
-          spawnSideClump(
+          heights[innerIdx] = Math.min(maxH, heights[innerIdx] + 0.25);
+          spawnSideDrop(
             dropLeft ? rect.left : rect.right,
             rect.top - Math.max(0.8, heights[edgeIdx]) * 0.5,
             dropLeft ? -1 : 1,
+            mode,
             0.35
           );
         }
       }
 
-      // Spill excess snow directly off the left corner
       if (heights[0] > EDGE_SPILL_THRESHOLD) {
         const spill = heights[0] - EDGE_SPILL_THRESHOLD * 0.72;
         heights[0] -= spill;
         if (len > 1) heights[1] = Math.max(0, heights[1] - spill * 0.35);
-        spawnSideClump(rect.left, rect.top - 1, -1, Math.min(1, spill * 0.3));
+        spawnSideDrop(rect.left, rect.top - 1, -1, mode, Math.min(1, spill * 0.3));
       }
 
-      // Spill excess snow directly off the right corner
       if (heights[len - 1] > EDGE_SPILL_THRESHOLD) {
         const spill = heights[len - 1] - EDGE_SPILL_THRESHOLD * 0.72;
         heights[len - 1] -= spill;
         if (len > 1) heights[len - 2] = Math.max(0, heights[len - 2] - spill * 0.35);
-        spawnSideClump(rect.right, rect.top - 1, 1, Math.min(1, spill * 0.3));
+        spawnSideDrop(rect.right, rect.top - 1, 1, mode, Math.min(1, spill * 0.3));
       }
     };
 
@@ -378,19 +636,23 @@ export function Snowfall() {
       ctx.restore();
     };
 
-    const drawSurfaceSnow = (rect: DOMRect, surface: SurfaceSnow) => {
+    const drawSurfaceLayer = (
+      rect: DOMRect,
+      surface: SurfaceAccumulation,
+      mode: "snow" | "rain" | "sand"
+    ) => {
       const heights = surface.heights;
       const len = heights.length;
       if (len < 2) return;
 
-      let hasSnow = false;
+      let hasLayer = false;
       for (let i = 0; i < len; i++) {
         if (heights[i] > 0.15) {
-          hasSnow = true;
+          hasLayer = true;
           break;
         }
       }
-      if (!hasSnow) return;
+      if (!hasLayer) return;
 
       const baseY = rect.top + 0.5;
       const leftX = rect.left;
@@ -416,31 +678,415 @@ export function Snowfall() {
       ctx.lineTo(rect.right, baseY);
       ctx.closePath();
 
-      const grad = ctx.createLinearGradient(0, baseY - MAX_PILE_HEIGHT, 0, baseY + 1);
-      if (isDarkTheme) {
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-        grad.addColorStop(0.55, "rgba(224, 242, 254, 0.85)");
-        grad.addColorStop(1, "rgba(186, 230, 253, 0.62)");
+      const maxH =
+        mode === "sand" ? MAX_SAND_HEIGHT : mode === "rain" ? MAX_RAIN_HEIGHT : MAX_SNOW_HEIGHT;
+      const grad = ctx.createLinearGradient(0, baseY - maxH, 0, baseY + 1);
+
+      if (mode === "sand") {
+        grad.addColorStop(0, "rgba(253, 224, 141, 0.95)");
+        grad.addColorStop(0.55, "rgba(245, 185, 86, 0.88)");
+        grad.addColorStop(1, "rgba(180, 114, 34, 0.72)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = isDarkTheme
+          ? "rgba(251, 191, 36, 0.4)"
+          : "rgba(146, 64, 14, 0.3)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      } else if (mode === "rain") {
+        grad.addColorStop(
+          0,
+          isDarkTheme ? "rgba(125, 211, 252, 0.75)" : "rgba(56, 189, 248, 0.65)"
+        );
+        grad.addColorStop(
+          1,
+          isDarkTheme ? "rgba(14, 165, 233, 0.35)" : "rgba(2, 132, 199, 0.3)"
+        );
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = isDarkTheme
+          ? "rgba(186, 230, 253, 0.55)"
+          : "rgba(14, 116, 144, 0.35)";
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
       } else {
-        grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-        grad.addColorStop(0.65, "rgba(226, 232, 240, 0.92)");
-        grad.addColorStop(1, "rgba(148, 163, 184, 0.55)");
+        if (isDarkTheme) {
+          grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+          grad.addColorStop(0.55, "rgba(224, 242, 254, 0.85)");
+          grad.addColorStop(1, "rgba(186, 230, 253, 0.62)");
+        } else {
+          grad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+          grad.addColorStop(0.65, "rgba(226, 232, 240, 0.92)");
+          grad.addColorStop(1, "rgba(148, 163, 184, 0.55)");
+        }
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.strokeStyle = isDarkTheme
+          ? "rgba(224, 242, 254, 0.45)"
+          : "rgba(100, 116, 139, 0.28)";
+        ctx.lineWidth = 0.75;
+        ctx.stroke();
+      }
+    };
+
+    const updateCardGlass = (
+      acc: SurfaceAccumulation,
+      mode: "snow" | "rain" | "sand",
+      speedMul: number
+    ) => {
+      const gctx = acc.glassCtx;
+      if (!gctx) return;
+      acc.glassTick += speedMul;
+      if (acc.glassTick < 15) return;
+      acc.glassTick = 0;
+
+      const gw = acc.glassWidth;
+      const gh = acc.glassHeight;
+
+      gctx.save();
+      gctx.globalCompositeOperation = "source-over";
+
+      if (mode === "snow") {
+        // Frosted / fogged condensation film (gradual, scaled by weather speed)
+        gctx.fillStyle = isDarkTheme
+          ? "rgba(219, 234, 254, 0.006)"
+          : "rgba(255, 255, 255, 0.01)";
+        gctx.fillRect(0, 0, gw, gh);
+
+        // Subtle icy frost crystals near edges
+        if (Math.random() < 0.45) {
+          const fx = Math.random() * gw;
+          const fy = Math.random() < 0.5 ? Math.random() * (gh * 0.25) : gh - Math.random() * (gh * 0.2);
+          gctx.fillStyle = isDarkTheme
+            ? "rgba(224, 242, 254, 0.09)"
+            : "rgba(148, 163, 184, 0.09)";
+          gctx.beginPath();
+          gctx.arc(fx, fy, 0.7 + Math.random() * 1.1, 0, Math.PI * 2);
+          gctx.fill();
+        }
+      } else if (mode === "rain") {
+        // Wet misty glass film (gradual, scaled by weather speed)
+        gctx.fillStyle = isDarkTheme
+          ? "rgba(125, 211, 252, 0.005)"
+          : "rgba(56, 189, 248, 0.006)";
+        gctx.fillRect(0, 0, gw, gh);
+
+        // Clinging water droplets on the glass
+        if (Math.random() < 0.6) {
+          const dx = Math.random() * gw;
+          const dy = Math.random() * gh;
+          const dr = 0.65 + Math.random() * 1.0;
+          gctx.fillStyle = isDarkTheme
+            ? "rgba(186, 230, 253, 0.18)"
+            : "rgba(2, 132, 199, 0.15)";
+          gctx.beginPath();
+          gctx.arc(dx, dy, dr, 0, Math.PI * 2);
+          gctx.fill();
+
+          // Tiny droplet specular highlight
+          gctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+          gctx.beginPath();
+          gctx.arc(dx - dr * 0.28, dy - dr * 0.28, dr * 0.32, 0, Math.PI * 2);
+          gctx.fill();
+        }
+      } else {
+        // Dirty sandstorm dust film (gradual, scaled by weather speed)
+        gctx.fillStyle = isDarkTheme
+          ? "rgba(194, 130, 56, 0.007)"
+          : "rgba(180, 114, 34, 0.007)";
+        gctx.fillRect(0, 0, gw, gh);
+
+        // Fine sand dust grains sticking to the glass
+        if (Math.random() < 0.75) {
+          const sx = Math.random() * gw;
+          const sy = Math.random() * gh;
+          gctx.fillStyle = isDarkTheme
+            ? "rgba(245, 185, 86, 0.14)"
+            : "rgba(146, 64, 14, 0.12)";
+          gctx.fillRect(sx, sy, 1, 1);
+        }
       }
 
-      ctx.fillStyle = grad;
-      ctx.fill();
+      gctx.restore();
+    };
 
-      ctx.strokeStyle = isDarkTheme
-        ? "rgba(224, 242, 254, 0.45)"
-        : "rgba(100, 116, 139, 0.28)";
-      ctx.lineWidth = 0.75;
-      ctx.stroke();
+    const drawCardGlass = (rect: DOMRect, acc: SurfaceAccumulation) => {
+      // Draw accumulated fog / water drops / sand grime over the card mirror glass
+      ctx.save();
+      ctx.drawImage(acc.glassCanvas, rect.left, rect.top, rect.width, rect.height);
+
+      // Subtle mirror-case diagonal glass reflection sheen
+      const sheen = ctx.createLinearGradient(
+        rect.left,
+        rect.top,
+        rect.right,
+        rect.bottom
+      );
+      sheen.addColorStop(0, "rgba(255, 255, 255, 0.045)");
+      sheen.addColorStop(0.35, "rgba(255, 255, 255, 0.0)");
+      sheen.addColorStop(0.7, "rgba(255, 255, 255, 0.025)");
+      sheen.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+      ctx.restore();
+    };
+
+    const drawWipeMascot = (job: WipeJob) => {
+      const mx = Math.round(job.x + Math.sin(job.bobPhase) * 1.5);
+      const my = Math.round(job.y);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+
+      // Full-Body 8-bit Cleaning Mascot Sprite Sheet (1024x682, 6 cols x 4 rows)
+      if (mascotLoaded) {
+        const animTick = Math.floor(job.bobPhase * 2.5);
+        let col = 0;
+        let row = 0;
+        let flipX = false;
+
+        if (job.phase === "drop") {
+          const dropFrames: Array<[number, number]> = [
+            [0, 0],
+            [1, 0],
+            [2, 0],
+            [3, 0],
+          ];
+          [col, row] = dropFrames[animTick % dropFrames.length];
+        } else if (job.phase === "ascend") {
+          const ascendFrames: Array<[number, number]> = [
+            [1, 3],
+            [2, 3],
+            [3, 3],
+            [4, 3],
+            [5, 3],
+          ];
+          [col, row] = ascendFrames[Math.floor(job.bobPhase * 1.8) % ascendFrames.length];
+        } else if (job.phase === "sweepTop") {
+          const topFrames: Array<[number, number]> = [
+            [3, 0],
+            [4, 0],
+            [5, 0],
+            [0, 1],
+            [1, 1],
+            [0, 2],
+          ];
+          [col, row] = topFrames[animTick % topFrames.length];
+          flipX = job.sweepDir < 0;
+        } else {
+          // sweepGlass: spray -> foam scrub -> squeegee strokes -> low scrub -> cloth polish
+          const glassFrames: Array<[number, number]> = [
+            [3, 0],
+            [4, 0],
+            [3, 2],
+            [2, 1],
+            [5, 1],
+            [1, 2],
+            [2, 2],
+            [3, 1],
+            [4, 1],
+            [4, 2],
+            [5, 2],
+            [0, 3],
+          ];
+          [col, row] = glassFrames[animTick % glassFrames.length];
+          flipX = job.sweepDir < 0;
+        }
+
+        const cellW = 1024 / 6;
+        const cellH = 682 / 4;
+        const sx = Math.round(col * cellW);
+        const sy = Math.round(row * cellH);
+        const spriteSize = 68;
+        const half = spriteSize / 2;
+
+        ctx.save();
+        ctx.translate(mx, my);
+        if (flipX) {
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(
+          mascotImg,
+          sx,
+          sy,
+          170,
+          170,
+          -half,
+          -half,
+          spriteSize,
+          spriteSize
+        );
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
+    const stepWipeJob = (
+      visibleSurfaces: Array<{ el: HTMLElement; rect: DOMRect; acc: SurfaceAccumulation }>,
+      mode: "snow" | "rain" | "sand"
+    ) => {
+      if (!wipeJob) return;
+      wipeJob.bobPhase += 0.055;
+
+      if (wipeJob.phase === "ascend") {
+        wipeJob.y -= 1.4;
+        const lastEl = wipeJob.targets[wipeJob.targets.length - 1];
+        const lastSurface = visibleSurfaces.find((s) => s.el === lastEl);
+        const exitTop = lastSurface ? lastSurface.rect.top - 28 : -36;
+        if (wipeJob.y < exitTop) {
+          // Clear any remaining off-screen surfaces cleanly at mission end
+          for (const el of trackedSurfaces) {
+            const acc = surfaceMap.get(el);
+            if (acc) {
+              acc.heights.fill(0);
+              acc.glassCtx?.clearRect(0, 0, acc.glassWidth, acc.glassHeight);
+            }
+          }
+          wipeJob = null;
+        }
+        return;
+      }
+
+      const targetEl = wipeJob.targets[wipeJob.cardIndex];
+      const match = visibleSurfaces.find((s) => s.el === targetEl);
+      if (!match) {
+        wipeJob.cardIndex += 1;
+        if (wipeJob.cardIndex >= wipeJob.targets.length) {
+          wipeJob.phase = "ascend";
+        } else {
+          wipeJob.phase = "drop";
+        }
+        return;
+      }
+
+      const { rect, acc } = match;
+      const leftBound = rect.left + 16;
+      const rightBound = rect.right - 16;
+
+      if (wipeJob.phase === "drop") {
+        const targetX = leftBound;
+        const targetY = rect.top - 6;
+        wipeJob.x += (targetX - wipeJob.x) * 0.055;
+        const dy = targetY - wipeJob.y;
+        wipeJob.y += Math.sign(dy) * Math.min(Math.abs(dy), 1.3);
+
+        if (Math.abs(targetY - wipeJob.y) < 3 && Math.abs(targetX - wipeJob.x) < 5) {
+          wipeJob.x = targetX;
+          wipeJob.y = targetY;
+          wipeJob.phase = "sweepTop";
+          wipeJob.sweepDir = 1;
+        }
+        return;
+      }
+
+      if (wipeJob.phase === "sweepTop") {
+        const sweepSpeed = Math.max(1.0, rect.width * 0.0032);
+        wipeJob.x += sweepSpeed * wipeJob.sweepDir;
+        wipeJob.y = rect.top - 6;
+
+        // Clear accumulated snow / sand / water strictly under the mascot's wiper position
+        const wiperX = wipeJob.x + wipeJob.sweepDir * 20;
+        const localX = wiperX - rect.left;
+        const binCenter = Math.floor(localX / BIN_WIDTH);
+        for (let b = binCenter - 3; b <= binCenter + 3; b++) {
+          if (b >= 0 && b < acc.heights.length) {
+            if (acc.heights[b] > 1.2 && Math.random() < 0.25) {
+              spawnSideDrop(
+                wiperX,
+                rect.top,
+                wipeJob.sweepDir,
+                mode
+              );
+            }
+            acc.heights[b] = 0;
+          }
+        }
+
+        if (wipeJob.x >= rightBound) {
+          wipeJob.x = rightBound;
+          acc.heights.fill(0);
+          wipeJob.phase = "sweepGlass";
+          wipeJob.sweepDir = -1;
+          wipeJob.pass = 0;
+        }
+        return;
+      }
+
+      if (wipeJob.phase === "sweepGlass") {
+        const totalPasses = Math.max(2, Math.ceil(Math.max(1, rect.height - 24) / 24));
+        const passStep = totalPasses > 1 ? (rect.height - 28) / (totalPasses - 1) : 0;
+        const targetY = rect.top + Math.min(rect.height - 14, 16 + wipeJob.pass * passStep);
+        wipeJob.y += (targetY - wipeJob.y) * 0.06;
+
+        const sweepSpeed = Math.max(1.15, rect.width * 0.0038);
+        const prevX = wipeJob.x;
+        wipeJob.x += sweepSpeed * wipeJob.sweepDir;
+
+        // Erase glass fog / water / sand strictly across the area covered by the mascot's wiper blade
+        const gctx = acc.glassCtx;
+        if (gctx) {
+          const scaleX = acc.glassWidth / Math.max(1, rect.width);
+          const scaleY = acc.glassHeight / Math.max(1, rect.height);
+          const wiperOffsetX = wipeJob.sweepDir * 20;
+          const gx0 = (prevX + wiperOffsetX - rect.left) * scaleX;
+          const gx1 = (wipeJob.x + wiperOffsetX - rect.left) * scaleX;
+          const gy = (wipeJob.y - 2 - rect.top) * scaleY;
+
+          gctx.save();
+          gctx.globalCompositeOperation = "destination-out";
+          gctx.lineCap = "round";
+          gctx.strokeStyle = "rgba(0, 0, 0, 1)";
+          gctx.lineWidth = Math.max(10, 26 * scaleY);
+          gctx.beginPath();
+          gctx.moveTo(gx0, gy);
+          gctx.lineTo(gx1, gy);
+          gctx.stroke();
+          gctx.restore();
+        }
+
+        const hitEnd =
+          (wipeJob.sweepDir === -1 && wipeJob.x <= leftBound) ||
+          (wipeJob.sweepDir === 1 && wipeJob.x >= rightBound);
+
+        if (hitEnd) {
+          wipeJob.x = wipeJob.sweepDir === -1 ? leftBound : rightBound;
+          if (wipeJob.pass + 1 < totalPasses) {
+            wipeJob.pass += 1;
+            wipeJob.sweepDir = wipeJob.sweepDir === 1 ? -1 : 1;
+          } else {
+            // Ensure this card's glass is 100% spotless
+            acc.glassCtx?.clearRect(0, 0, acc.glassWidth, acc.glassHeight);
+            wipeJob.cardIndex += 1;
+            if (wipeJob.cardIndex >= wipeJob.targets.length) {
+              wipeJob.phase = "ascend";
+            } else {
+              // Position mascot just above the next card's top edge to drop down
+              const nextEl = wipeJob.targets[wipeJob.cardIndex];
+              const nextMatch = visibleSurfaces.find((s) => s.el === nextEl);
+              if (nextMatch) {
+                wipeJob.x = nextMatch.rect.left + 20;
+                wipeJob.y = nextMatch.rect.top - 26;
+              }
+              wipeJob.phase = "drop";
+            }
+          }
+        }
+      }
     };
 
     const render = () => {
       ctx.clearRect(0, 0, width, height);
 
-      if (!isSnowingRef.current) {
+      if (lastResetSignal !== resetSignalRef.current) {
+        lastResetSignal = resetSignalRef.current;
+        surfaceMap = new WeakMap<HTMLElement, SurfaceAccumulation>();
+        sideDrops.length = 0;
+        ripples.length = 0;
+      }
+
+      const mode = weatherRef.current;
+      if (mode === "off") {
         animationFrameId = window.requestAnimationFrame(render);
         return;
       }
@@ -448,47 +1094,107 @@ export function Snowfall() {
       const speedMul = speedRef.current;
       const sprites = isDarkTheme ? darkSprites : lightSprites;
 
-      const visibleSurfaces: Array<{ rect: DOMRect; snow: SurfaceSnow }> = [];
+      // Subtle atmospheric tint for sandstorm
+      if (mode === "sand") {
+        ctx.fillStyle = isDarkTheme
+          ? "rgba(180, 115, 36, 0.045)"
+          : "rgba(217, 155, 67, 0.055)";
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      const visibleSurfaces: Array<{
+        el: HTMLElement;
+        rect: DOMRect;
+        acc: SurfaceAccumulation;
+      }> = [];
       for (const el of trackedSurfaces) {
         if (!el.isConnected) continue;
         const rect = el.getBoundingClientRect();
         if (rect.width < 12 || rect.height < 12) continue;
         if (rect.bottom < -20 || rect.top > height + 20) continue;
         visibleSurfaces.push({
+          el,
           rect,
-          snow: getOrCreateSurface(el, rect.width),
+          acc: getOrCreateSurface(el, rect.width, rect.height),
         });
       }
 
-      // Draw accumulated snowdrifts on top of visible cards
-      for (const { rect, snow } of visibleSurfaces) {
-        drawSurfaceSnow(rect, snow);
+      // Start a new rappelling mascot wipe mission when user clicks WIPE
+      if (lastWipeTrigger !== wipeTriggerRef.current) {
+        lastWipeTrigger = wipeTriggerRef.current;
+        const sorted = [...visibleSurfaces].sort((a, b) => a.rect.top - b.rect.top);
+        if (sorted.length > 0) {
+          wipeJob = {
+            phase: "drop",
+            targets: sorted.map((s) => s.el),
+            cardIndex: 0,
+            x: sorted[0].rect.left + 20,
+            y: sorted[0].rect.top - 26,
+            sweepDir: 1,
+            pass: 0,
+            bobPhase: 0,
+          };
+        }
       }
 
-      for (const flake of flakes) {
-        flake.swayPhase += flake.swaySpeed * speedMul;
-        flake.rotation += flake.rotationSpeed * speedMul;
-        flake.prevY = flake.y;
-        flake.y += flake.speedY * speedMul;
-        flake.x += (flake.speedX + Math.sin(flake.swayPhase) * 0.35) * speedMul;
+      if (wipeJob) {
+        stepWipeJob(visibleSurfaces, mode);
+      }
+
+      // Update & draw mirror-glass fog / water droplets / sand grime on cards
+      for (const { rect, acc } of visibleSurfaces) {
+        updateCardGlass(acc, mode, speedMul);
+        drawCardGlass(rect, acc);
+      }
+
+      // Draw accumulated snow / water / sand on top of visible cards
+      for (const { rect, acc } of visibleSurfaces) {
+        drawSurfaceLayer(rect, acc, mode);
+      }
+
+      // Active particle count per weather mode
+      const activeCount =
+        mode === "snow"
+          ? Math.min(particles.length, Math.max(42, Math.floor(poolSize * 0.52)))
+          : mode === "rain"
+          ? Math.min(particles.length, Math.max(70, Math.floor(poolSize * 0.85)))
+          : particles.length;
+
+      for (let i = 0; i < activeCount; i++) {
+        const p = particles[i];
+        p.swayPhase += p.swaySpeed * speedMul;
+        p.prevY = p.y;
+
+        if (mode === "rain") {
+          p.y += (7.2 + p.speedY * 3.8) * speedMul;
+          p.x += -1.35 * speedMul;
+        } else if (mode === "sand") {
+          p.x += (4.8 + Math.abs(p.speedX) * 6 + Math.sin(p.swayPhase) * 1.1) * speedMul;
+          p.y += (1.35 + p.speedY * 1.45 + Math.cos(p.swayPhase * 1.3) * 0.45) * speedMul;
+        } else {
+          p.rotation += p.rotationSpeed * speedMul;
+          p.y += p.speedY * speedMul;
+          p.x += (p.speedX + Math.sin(p.swayPhase) * 0.35) * speedMul;
+        }
 
         // Check collision with top edge of visible cards (only below navbar)
         let landed = false;
-        if (flake.y > 56) {
-          for (const { rect, snow } of visibleSurfaces) {
+        if (p.y > 56) {
+          for (const { rect, acc } of visibleSurfaces) {
             if (rect.top < 52 || rect.top > height) continue;
-            if (flake.x >= rect.left + 2 && flake.x <= rect.right - 2) {
-              const localX = flake.x - rect.left;
+            if (p.x >= rect.left + 2 && p.x <= rect.right - 2) {
+              const localX = p.x - rect.left;
               const bin = Math.min(
-                snow.heights.length - 1,
+                acc.heights.length - 1,
                 Math.max(0, Math.floor(localX / BIN_WIDTH))
               );
-              const surfaceY = rect.top - snow.heights[bin];
+              const surfaceY = rect.top - acc.heights[bin];
 
-              if (flake.prevY <= surfaceY + 4 && flake.y >= surfaceY) {
-                if (Math.random() < 0.7) {
-                  depositSnow(snow, rect, localX, flake.radius);
-                  respawnFlake(flake);
+              if (p.prevY <= surfaceY + 6 && p.y >= surfaceY) {
+                const stickProb = mode === "rain" ? 0.55 : mode === "sand" ? 0.58 : 0.7;
+                if (Math.random() < stickProb) {
+                  depositOnSurface(acc, rect, localX, p.size, mode);
+                  respawnParticle(p, mode);
                   landed = true;
                   break;
                 }
@@ -499,49 +1205,93 @@ export function Snowfall() {
 
         if (landed) continue;
 
-        if (flake.y > height + flake.radius * 2) {
-          respawnFlake(flake);
-        }
-        if (flake.x > width + flake.radius * 2) {
-          flake.x = -flake.radius * 2;
-        } else if (flake.x < -flake.radius * 2) {
-          flake.x = width + flake.radius * 2;
-        }
-
-        drawCrystal(
-          sprites,
-          flake.x,
-          flake.y,
-          flake.radius,
-          flake.rotation,
-          flake.opacity,
-          flake.variant
-        );
-      }
-
-      // Update & draw crystal snow clumps spilling/dropping off the sides of boxes
-      for (let i = droppedClumps.length - 1; i >= 0; i--) {
-        const clump = droppedClumps[i];
-        clump.vy = Math.min(4.8, clump.vy + 0.065);
-        clump.vx *= 0.992;
-        clump.rotation += clump.rotationSpeed;
-        clump.x += clump.vx;
-        clump.y += clump.vy;
-
-        if (clump.y > height + 12) {
-          droppedClumps.splice(i, 1);
+        if (p.y > height + 16 || p.x > width + 24 || p.x < -24) {
+          respawnParticle(p, mode);
           continue;
         }
 
-        drawCrystal(
-          sprites,
-          clump.x,
-          clump.y,
-          clump.radius,
-          clump.rotation,
-          clump.opacity,
-          clump.variant
-        );
+        if (mode === "rain") {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - 2.2, p.y + 12 + p.size * 0.6);
+          ctx.strokeStyle = isDarkTheme
+            ? `rgba(125, 211, 252, ${p.opacity * 0.65})`
+            : `rgba(2, 132, 199, ${p.opacity * 0.52})`;
+          ctx.lineWidth = 1.15;
+          ctx.lineCap = "round";
+          ctx.stroke();
+        } else if (mode === "sand") {
+          const grainRadius = Math.max(0.9, p.size * 0.28);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, grainRadius, 0, Math.PI * 2);
+          ctx.fillStyle = isDarkTheme
+            ? `rgba(251, 191, 36, ${p.opacity * 0.78})`
+            : `rgba(180, 114, 34, ${p.opacity * 0.72})`;
+          ctx.fill();
+        } else {
+          drawCrystal(sprites, p.x, p.y, p.size, p.rotation, p.opacity, p.variant);
+        }
+      }
+
+      // Draw rain splash ripples on card tops
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.radius += 0.45 * speedMul;
+        rp.opacity -= 0.045 * speedMul;
+        if (rp.opacity <= 0 || rp.radius >= rp.maxRadius) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.ellipse(rp.x, rp.y, rp.radius, rp.radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = isDarkTheme
+          ? `rgba(186, 230, 253, ${rp.opacity})`
+          : `rgba(2, 132, 199, ${rp.opacity})`;
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
+
+      // Update & draw snow/sand/water drops falling off the sides of cards
+      for (let i = sideDrops.length - 1; i >= 0; i--) {
+        const drop = sideDrops[i];
+        drop.vy = Math.min(5.8, drop.vy + 0.075 * speedMul);
+        drop.vx *= 0.992;
+        drop.rotation += drop.rotationSpeed;
+        drop.x += drop.vx * speedMul;
+        drop.y += drop.vy * speedMul;
+
+        if (drop.y > height + 14) {
+          sideDrops.splice(i, 1);
+          continue;
+        }
+
+        if (drop.kind === "rain") {
+          ctx.beginPath();
+          ctx.ellipse(drop.x, drop.y, drop.size * 0.75, drop.size * 1.45, 0, 0, Math.PI * 2);
+          ctx.fillStyle = isDarkTheme
+            ? `rgba(125, 211, 252, ${drop.opacity})`
+            : `rgba(2, 132, 199, ${drop.opacity})`;
+          ctx.fill();
+        } else if (drop.kind === "sand") {
+          ctx.beginPath();
+          ctx.arc(drop.x, drop.y, drop.size, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(245, 185, 86, ${drop.opacity})`;
+          ctx.fill();
+        } else {
+          drawCrystal(
+            sprites,
+            drop.x,
+            drop.y,
+            drop.size,
+            drop.rotation,
+            drop.opacity,
+            drop.variant
+          );
+        }
+      }
+
+      if (wipeJob) {
+        drawWipeMascot(wipeJob);
       }
 
       animationFrameId = window.requestAnimationFrame(render);
@@ -567,24 +1317,83 @@ export function Snowfall() {
     colorSchemeQuery.addEventListener("change", updateThemeState);
     window.addEventListener("resize", resizeCanvas);
 
+    // Wipe card glass clean wherever the user moves their cursor/finger
+    let prevPointer: { x: number; y: number } | null = null;
+    const handlePointerMove = (e: PointerEvent) => {
+      if (weatherRef.current === "off") {
+        prevPointer = null;
+        return;
+      }
+
+      const currX = e.clientX;
+      const currY = e.clientY;
+      const p0 = prevPointer ?? { x: currX, y: currY };
+      prevPointer = { x: currX, y: currY };
+
+      for (const el of trackedSurfaces) {
+        if (!el.isConnected) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          currX < rect.left - 32 ||
+          currX > rect.right + 32 ||
+          currY < rect.top - 32 ||
+          currY > rect.bottom + 32
+        ) {
+          continue;
+        }
+
+        const acc = surfaceMap.get(el);
+        const gctx = acc?.glassCtx;
+        if (!acc || !gctx) continue;
+
+        const scaleX = acc.glassWidth / Math.max(1, rect.width);
+        const scaleY = acc.glassHeight / Math.max(1, rect.height);
+        const gx0 = (p0.x - rect.left) * scaleX;
+        const gy0 = (p0.y - rect.top) * scaleY;
+        const gx1 = (currX - rect.left) * scaleX;
+        const gy1 = (currY - rect.top) * scaleY;
+
+        gctx.save();
+        gctx.globalCompositeOperation = "destination-out";
+        gctx.lineCap = "round";
+        gctx.lineJoin = "round";
+        gctx.strokeStyle = "rgba(0, 0, 0, 0.92)";
+        gctx.lineWidth = Math.max(10, 34 * scaleX);
+        gctx.beginPath();
+        gctx.moveTo(gx0, gy0);
+        gctx.lineTo(gx1, gy1);
+        gctx.stroke();
+        gctx.restore();
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+
     return () => {
       window.cancelAnimationFrame(animationFrameId);
       themeObserver.disconnect();
       domObserver.disconnect();
       colorSchemeQuery.removeEventListener("change", updateThemeState);
       window.removeEventListener("resize", resizeCanvas);
+      window.removeEventListener("pointermove", handlePointerMove);
     };
   }, []);
 
   const decreaseSpeed = () => {
     setSpeed((prev) => Math.max(MIN_SPEED, Number((prev - SPEED_STEP).toFixed(2))));
-    if (!isSnowing) setIsSnowing(true);
+    if (weather === "off") setWeather("snow");
   };
 
   const increaseSpeed = () => {
     setSpeed((prev) => Math.min(MAX_SPEED, Number((prev + SPEED_STEP).toFixed(2))));
-    if (!isSnowing) setIsSnowing(true);
+    if (weather === "off") setWeather("snow");
   };
+
+  const weatherOptions: Array<{ id: WeatherMode; label: string; dotColor: string }> = [
+    { id: "snow", label: "SNOW", dotColor: "#38bdf8" },
+    { id: "rain", label: "RAIN", dotColor: "#0ea5e9" },
+    { id: "sand", label: "SAND", dotColor: "#f59e0b" },
+  ];
 
   return (
     <>
@@ -599,10 +1408,10 @@ export function Snowfall() {
         }}
       />
 
-      {/* CAD Snow Controls: Stop / Start & Speed (- / +) */}
+      {/* Bottom-Left: Weather Type Switcher (Snow / Rain / Sand) */}
       <div
         role="group"
-        aria-label="Snowfall controls"
+        aria-label="Weather type"
         style={{
           alignItems: "center",
           backdropFilter: "blur(8px)",
@@ -615,7 +1424,7 @@ export function Snowfall() {
           display: "inline-flex",
           fontFamily: "var(--font-geist-mono)",
           fontSize: "10px",
-          gap: "6px",
+          gap: "4px",
           left: "16px",
           letterSpacing: "0.06em",
           padding: "5px 8px",
@@ -623,64 +1432,92 @@ export function Snowfall() {
           zIndex: 51,
         }}
       >
-        <button
-          type="button"
-          onClick={() => setIsSnowing((prev) => !prev)}
-          title={isSnowing ? "Stop snow" : "Start snow"}
-          aria-label={isSnowing ? "Stop snow" : "Start snow"}
-          style={{
-            alignItems: "center",
-            background: "transparent",
-            border: "none",
-            color: isSnowing ? "var(--foreground)" : "var(--nav-link)",
-            cursor: "pointer",
-            display: "inline-flex",
-            gap: "5px",
-            padding: "2px 4px",
-          }}
-        >
-          <span
-            style={{
-              backgroundColor: isSnowing ? "#38bdf8" : "var(--nav-link)",
-              borderRadius: "50%",
-              boxShadow: isSnowing ? "0 0 6px #38bdf8" : "none",
-              display: "inline-block",
-              height: "6px",
-              width: "6px",
-            }}
-          />
-          <span>{isSnowing ? "STOP" : "SNOW"}</span>
-        </button>
+        {weatherOptions.map((opt) => {
+          const isActive = weather === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setWeather(opt.id)}
+              title={`Switch weather to ${opt.label}`}
+              aria-label={`Weather: ${opt.label}`}
+              style={{
+                alignItems: "center",
+                backgroundColor: isActive ? "var(--line-fill-accent)" : "transparent",
+                border: isActive
+                  ? "1px solid var(--line-stroke-accent)"
+                  : "1px solid transparent",
+                borderRadius: "2px",
+                color: isActive ? "var(--foreground)" : "var(--nav-link)",
+                cursor: "pointer",
+                display: "inline-flex",
+                fontWeight: isActive ? 600 : 400,
+                gap: "4px",
+                padding: "2px 6px",
+              }}
+            >
+              <span
+                style={{
+                  backgroundColor: isActive ? opt.dotColor : "var(--nav-link)",
+                  borderRadius: "50%",
+                  boxShadow: isActive ? `0 0 6px ${opt.dotColor}` : "none",
+                  display: "inline-block",
+                  height: "5px",
+                  opacity: isActive ? 1 : 0.5,
+                  width: "5px",
+                }}
+              />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-        <span
-          style={{
-            backgroundColor: "var(--line-stroke-accent)",
-            height: "12px",
-            width: "1px",
-          }}
-        />
-
+      {/* Bottom-Right: Speed, Wipe, Sound & Off Controls */}
+      <div
+        role="group"
+        aria-label="Weather speed and actions"
+        style={{
+          alignItems: "center",
+          backdropFilter: "blur(8px)",
+          backgroundColor: "var(--background)",
+          border: "1px solid var(--line-stroke-accent)",
+          borderRadius: "4px",
+          bottom: "16px",
+          boxShadow: "0 2px 10px rgba(0, 0, 0, 0.14)",
+          color: "var(--foreground)",
+          display: "inline-flex",
+          fontFamily: "var(--font-geist-mono)",
+          fontSize: "10px",
+          gap: "4px",
+          letterSpacing: "0.06em",
+          padding: "5px 8px",
+          position: "fixed",
+          right: "16px",
+          zIndex: 51,
+        }}
+      >
         <span style={{ color: "var(--nav-link)", fontSize: "9px" }}>SPD</span>
 
         <button
           type="button"
           onClick={decreaseSpeed}
-          disabled={isSnowing && speed <= MIN_SPEED}
-          title="Decrease snow speed"
-          aria-label="Decrease snow speed"
+          disabled={weather !== "off" && speed <= MIN_SPEED}
+          title="Decrease weather speed"
+          aria-label="Decrease weather speed"
           style={{
             alignItems: "center",
             backgroundColor: "var(--line-fill)",
             border: "1px solid var(--line-stroke)",
             borderRadius: "2px",
             color: "var(--foreground)",
-            cursor: isSnowing && speed <= MIN_SPEED ? "not-allowed" : "pointer",
+            cursor: weather !== "off" && speed <= MIN_SPEED ? "not-allowed" : "pointer",
             display: "inline-flex",
             fontSize: "12px",
             fontWeight: 700,
             height: "20px",
             justifyContent: "center",
-            opacity: isSnowing && speed <= MIN_SPEED ? 0.4 : 1,
+            opacity: weather !== "off" && speed <= MIN_SPEED ? 0.4 : 1,
             width: "20px",
           }}
         >
@@ -689,7 +1526,7 @@ export function Snowfall() {
 
         <span
           style={{
-            color: isSnowing ? "var(--foreground)" : "var(--nav-link)",
+            color: weather !== "off" ? "var(--foreground)" : "var(--nav-link)",
             minWidth: "34px",
             textAlign: "center",
           }}
@@ -700,26 +1537,117 @@ export function Snowfall() {
         <button
           type="button"
           onClick={increaseSpeed}
-          disabled={isSnowing && speed >= MAX_SPEED}
-          title="Increase snow speed"
-          aria-label="Increase snow speed"
+          disabled={weather !== "off" && speed >= MAX_SPEED}
+          title="Increase weather speed"
+          aria-label="Increase weather speed"
           style={{
             alignItems: "center",
             backgroundColor: "var(--line-fill)",
             border: "1px solid var(--line-stroke)",
             borderRadius: "2px",
             color: "var(--foreground)",
-            cursor: isSnowing && speed >= MAX_SPEED ? "not-allowed" : "pointer",
+            cursor: weather !== "off" && speed >= MAX_SPEED ? "not-allowed" : "pointer",
             display: "inline-flex",
             fontSize: "12px",
             fontWeight: 700,
             height: "20px",
             justifyContent: "center",
-            opacity: isSnowing && speed >= MAX_SPEED ? 0.4 : 1,
+            opacity: weather !== "off" && speed >= MAX_SPEED ? 0.4 : 1,
             width: "20px",
           }}
         >
           +
+        </button>
+
+        {weather !== "off" && (
+          <>
+            <span
+              style={{
+                backgroundColor: "var(--line-stroke-accent)",
+                height: "12px",
+                margin: "0 2px",
+                width: "1px",
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                wipeTriggerRef.current += 1;
+              }}
+              title="Send mascot to wipe all card glass clean"
+              aria-label="Send mascot to wipe all card glass clean"
+              style={{
+                alignItems: "center",
+                backgroundColor: "var(--line-fill)",
+                border: "1px solid var(--line-stroke)",
+                borderRadius: "2px",
+                color: "var(--foreground)",
+                cursor: "pointer",
+                display: "inline-flex",
+                fontSize: "9px",
+                fontWeight: 600,
+                height: "20px",
+                padding: "0 6px",
+              }}
+            >
+              WIPE
+            </button>
+
+            {(weather === "rain" || weather === "sand") && (
+              <button
+                type="button"
+                onClick={() => setIsMuted((prev) => !prev)}
+                title={isMuted ? "Unmute weather sound" : "Mute weather sound"}
+                aria-label={isMuted ? "Unmute weather sound" : "Mute weather sound"}
+                style={{
+                  alignItems: "center",
+                  backgroundColor: "var(--line-fill)",
+                  border: "1px solid var(--line-stroke)",
+                  borderRadius: "2px",
+                  color: isMuted ? "var(--nav-link)" : "var(--foreground)",
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  fontSize: "9px",
+                  fontWeight: 600,
+                  height: "20px",
+                  padding: "0 6px",
+                }}
+              >
+                {isMuted ? "MUTE" : "SFX"}
+              </button>
+            )}
+          </>
+        )}
+
+        <span
+          style={{
+            backgroundColor: "var(--line-stroke-accent)",
+            height: "12px",
+            margin: "0 2px",
+            width: "1px",
+          }}
+        />
+
+        <button
+          type="button"
+          onClick={() => setWeather(weather === "off" ? "snow" : "off")}
+          title={weather === "off" ? "Turn weather on" : "Turn weather off"}
+          aria-label={weather === "off" ? "Turn weather on" : "Turn weather off"}
+          style={{
+            alignItems: "center",
+            backgroundColor: weather === "off" ? "var(--line-fill-accent)" : "var(--line-fill)",
+            border: weather === "off" ? "1px solid var(--line-stroke-accent)" : "1px solid var(--line-stroke)",
+            borderRadius: "2px",
+            color: weather === "off" ? "var(--foreground)" : "var(--nav-link)",
+            cursor: "pointer",
+            display: "inline-flex",
+            fontSize: "9px",
+            fontWeight: 600,
+            height: "20px",
+            padding: "0 6px",
+          }}
+        >
+          {weather === "off" ? "ON" : "OFF"}
         </button>
       </div>
     </>
