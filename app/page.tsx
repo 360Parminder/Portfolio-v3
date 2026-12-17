@@ -3493,27 +3493,24 @@ function HeroAgeNote({
   );
 }
 
-type GazeGridPos = { col: 0 | 1 | 2; row: 0 | 1 | 2 };
+type SheetPos = { col: 0 | 1 | 2 | 3 | 4 | 5; row: 0 | 1 | 2 };
 
-const GAZE_X_OFFSETS = [-9.8, -134.1, -257.3] as const;
-const GAZE_Y_OFFSETS = [-9.8, -134.1, -257.3] as const;
+const SHEET_X_OFFSETS = [-7.8, -115.4, -223.0, -338.8, -450.3, -561.9] as const;
+const SHEET_Y_OFFSETS = [-3.9, -115.4, -227.3] as const;
 
-const REACTION_X_OFFSETS = [-9.8, -133.2, -256.0] as const;
-const REACTION_Y_OFFSETS = [-14.1, -133.2, -253.5] as const;
-
-const CLICK_COUNT_REACTIONS: GazeGridPos[] = [
-  { col: 0, row: 0 }, // 1 click: Happy sparkle smile
-  { col: 1, row: 0 }, // 2 clicks: Super happy star
-  { col: 2, row: 0 }, // 3 clicks: Blushing heart
-  { col: 0, row: 1 }, // 4 clicks: Cry / sad tear
-  { col: 2, row: 1 }, // 5 clicks: Surprised (!)
-  { col: 2, row: 2 }, // 6 clicks: Tears of joy
-  { col: 1, row: 2 }, // 7 clicks: Dizzy / confused (?)
-  { col: 1, row: 1 }, // 8 clicks: Angry / fired up
-  { col: 0, row: 2 }, // 9 clicks: Sleepy (zZZ)
+const CLICK_COUNT_REACTIONS: SheetPos[] = [
+  { col: 3, row: 0 }, // 1 click: Happy sparkle smile
+  { col: 4, row: 0 }, // 2 clicks: Super happy star
+  { col: 5, row: 0 }, // 3 clicks: Blushing heart
+  { col: 3, row: 1 }, // 4 clicks: Cry / sad tear
+  { col: 5, row: 1 }, // 5 clicks: Surprised (!)
+  { col: 5, row: 2 }, // 6 clicks: Tears of joy
+  { col: 4, row: 2 }, // 7 clicks: Dizzy / confused (?)
+  { col: 4, row: 1 }, // 8 clicks: Angry / fired up
+  { col: 3, row: 2 }, // 9 clicks: Sleepy (zZZ)
 ];
 
-function getGazeGridPos(dx: number, dy: number): GazeGridPos {
+function getGazeGridPos(dx: number, dy: number): SheetPos {
   const threshold = 48;
   const col: 0 | 1 | 2 = dx < -threshold ? 0 : dx > threshold ? 2 : 1;
   const row: 0 | 1 | 2 = dy < -threshold ? 0 : dy > threshold ? 2 : 1;
@@ -3523,8 +3520,8 @@ function getGazeGridPos(dx: number, dy: number): GazeGridPos {
 function CadHeroProfileTarget() {
   const { draftEpoch, instantDone, isResetting } = useCadDraft();
   const isDrawing = !instantDone && !isResetting;
-  const [gazePos, setGazePos] = useState<GazeGridPos>({ col: 1, row: 1 });
-  const [reactionPos, setReactionPos] = useState<GazeGridPos | null>(null);
+  const [gazePos, setGazePos] = useState<SheetPos>({ col: 1, row: 1 });
+  const [reactionPos, setReactionPos] = useState<SheetPos | null>(null);
   const [bounceKey, setBounceKey] = useState(0);
   const profileCircleRef = useRef<HTMLDivElement | null>(null);
   const burstCountRef = useRef(0);
@@ -3532,9 +3529,6 @@ function CadHeroProfileTarget() {
   const resetReactionTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const preload = new window.Image();
-    preload.src = "/profile-reactions-grid.jpg";
-
     const handlePointerMove = (e: PointerEvent) => {
       const el = profileCircleRef.current;
       if (!el) return;
@@ -3969,10 +3963,11 @@ function CadHeroProfileTarget() {
               }}
               transition={{ duration: 0.32, ease: [0.34, 1.56, 0.64, 1] }}
               style={{
-                backgroundImage: 'url("/profile-reactions-grid.jpg")',
-                backgroundPosition: `${REACTION_X_OFFSETS[reactionPos.col]}px ${REACTION_Y_OFFSETS[reactionPos.row]}px`,
+                backgroundColor: "var(--background)",
+                backgroundImage: 'url("/profile-avatar-sheet.png")',
+                backgroundPosition: `${SHEET_X_OFFSETS[reactionPos.col]}px ${SHEET_Y_OFFSETS[reactionPos.row]}px`,
                 backgroundRepeat: "no-repeat",
-                backgroundSize: "371.1px 371.1px",
+                backgroundSize: "669.8px 334.9px",
                 height: "104px",
                 imageRendering: "pixelated",
                 transformOrigin: "bottom center",
@@ -3984,10 +3979,11 @@ function CadHeroProfileTarget() {
               role="img"
               aria-label="Parminder Singh cursor-tracking avatar"
               style={{
-                backgroundImage: 'url("/profile-gaze-grid.jpg")',
-                backgroundPosition: `${GAZE_X_OFFSETS[gazePos.col]}px ${GAZE_Y_OFFSETS[gazePos.row]}px`,
+                backgroundColor: "var(--background)",
+                backgroundImage: 'url("/profile-avatar-sheet.png")',
+                backgroundPosition: `${SHEET_X_OFFSETS[gazePos.col]}px ${SHEET_Y_OFFSETS[gazePos.row]}px`,
                 backgroundRepeat: "no-repeat",
-                backgroundSize: "371.1px 371.1px",
+                backgroundSize: "669.8px 334.9px",
                 height: "104px",
                 imageRendering: "pixelated",
                 width: "104px",
