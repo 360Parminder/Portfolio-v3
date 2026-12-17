@@ -15,7 +15,7 @@ export interface BlogPost {
 export const blogPosts: BlogPost[] = [
   {
     id: "LOG-007",
-    slug: "why-cloudflare-routed-india-traffic-to-paris",
+    slug: "cloudflare-india-paris",
     title: "Why Cloudflare Redirected India Traffic to Paris & Distant Edge Servers",
     date: "2026-12-14",
     category: "ENGINEERING",
