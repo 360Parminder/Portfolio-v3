@@ -839,6 +839,7 @@ function CadExperience() {
 }
 
 /* ── CAD EDUCATION TIMELINE ── */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function CadEducation() {
   const [expandedId, setExpandedId] = useState<string>("EDU-01");
 
@@ -2187,14 +2188,14 @@ function CadGithubChart() {
       </div>
 
       {/* Main Vector / Interactive Wave Grid Container */}
-      <div className="scrollbar-hide" style={{ overflowX: "auto", padding: "16px 14px" }}>
-        <div style={{ minWidth: "700px", paddingTop: "6px", paddingBottom: "6px" }}>
+      <div style={{ overflow: "visible", padding: "14px 12px" }}>
+        <div style={{ paddingBottom: "6px", paddingTop: "6px", width: "100%" }}>
           {/* Dynamic Month Labels */}
           <div
             style={{
-              height: "18px",
-              marginLeft: "30px",
+              height: "16px",
               marginBottom: "4px",
+              marginLeft: "24px",
               position: "relative",
             }}
           >
@@ -2205,7 +2206,7 @@ function CadGithubChart() {
                   style={{
                     color: "var(--foreground)",
                     fontFamily: "var(--font-geist-mono)",
-                    fontSize: "10px",
+                    fontSize: "clamp(7px, 1.3vw, 10px)",
                     left: `${(m.weekIndex / weeks.length) * 100}%`,
                     lineHeight: "1",
                     opacity: 0.8,
@@ -2220,15 +2221,15 @@ function CadGithubChart() {
           </div>
 
           {/* Day Labels + 53 Weeks x 7 Days Wave Matrix */}
-          <div style={{ alignItems: "stretch", display: "flex", minHeight: "96px" }}>
+          <div style={{ alignItems: "stretch", display: "flex", width: "100%" }}>
             {/* Day Labels Column */}
             <div
               style={{
                 display: "grid",
                 flexShrink: 0,
-                gap: "3px",
+                gap: "2px",
                 gridTemplateRows: "repeat(7, minmax(0, 1fr))",
-                width: "30px",
+                width: "24px",
               }}
             >
               {["", "Mon", "", "Wed", "", "Fri", ""].map((label, idx) => (
@@ -2239,7 +2240,7 @@ function CadGithubChart() {
                     color: "var(--foreground)",
                     display: "flex",
                     fontFamily: "var(--font-geist-mono)",
-                    fontSize: "9px",
+                    fontSize: "clamp(6.5px, 1.2vw, 9px)",
                     lineHeight: "1",
                     opacity: 0.7,
                   }}
@@ -2267,8 +2268,9 @@ function CadGithubChart() {
               style={{
                 display: "grid",
                 flex: 1,
-                gap: "3px",
+                gap: "2px",
                 gridTemplateColumns: `repeat(${Math.max(weeks.length, 53)}, minmax(0, 1fr))`,
+                minWidth: 0,
               }}
             >
               {weeks.map((week, wIndex) => (
@@ -2276,8 +2278,9 @@ function CadGithubChart() {
                   key={wIndex}
                   style={{
                     display: "grid",
-                    gap: "3px",
+                    gap: "2px",
                     gridTemplateRows: "repeat(7, minmax(0, 1fr))",
+                    minWidth: 0,
                   }}
                 >
                   {week.map((day, dIndex) => {
@@ -2395,7 +2398,7 @@ function CadGithubChart() {
                                     : "var(--nav-link)",
                               display: "flex",
                               fontFamily: "var(--font-geist-mono)",
-                              fontSize: day.count >= 10 ? "6.5px" : "7.5px",
+                              fontSize: day.count >= 10 ? "clamp(4.5px, 0.85vw, 6.5px)" : "clamp(5px, 0.95vw, 7.5px)",
                               fontWeight: day.count > 0 ? 700 : 400,
                               height: "100%",
                               justifyContent: "center",
@@ -2566,24 +2569,6 @@ function CadAboutMe() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const aboutParts = [
-    {
-      id: "ABT-01",
-      label: "WHO_I_AM",
-      text: "I'm Parminder — a full-stack developer and founder of Kosh, passionate about building products that feel alive. I love turning complex problems into clean, elegant interfaces that people actually enjoy using.",
-    },
-    {
-      id: "ABT-02",
-      label: "WHAT_I_DO",
-      text: "I craft modern web and mobile experiences using React, Node.js, and cloud-native architectures. From real-time messaging systems to IoT health platforms, I build end-to-end solutions that scale.",
-    },
-    {
-      id: "ABT-03",
-      label: "BEYOND_CODE",
-      text: "When I'm not shipping code, you'll find me exploring new frameworks, contributing to open source, or diving deep into system design. I believe great software is built at the intersection of engineering and empathy.",
-    },
-  ];
-
   return (
     <CadDraftBox
       id="about"
@@ -2597,7 +2582,6 @@ function CadAboutMe() {
     >
       <CadDimensionLabel />
 
-
       {/* Header Bar */}
       <div
         style={{
@@ -2609,129 +2593,67 @@ function CadAboutMe() {
           fontSize: "10px",
           justifyContent: "space-between",
           letterSpacing: "0.1em",
-          padding: "8px 14px",
+          padding: "5px 14px",
         }}
       >
         <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
           <span style={{ backgroundColor: "#22c55e", borderRadius: "50%", display: "inline-block", height: "6px", width: "6px" }} />
           <span>SPEC_DATA // ABOUT_SCHEMA</span>
         </div>
-        <span>TOTAL: 03_SECTIONS</span>
+        <span>NODE: ABOUT_ME</span>
       </div>
 
-      {/* Greeting Heading */}
+      {/* Compact Greeting & Bio */}
       <div
         style={{
-          borderBottom: "1px dashed var(--line-stroke)",
-          padding: "20px 14px 8px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "4px",
+          padding: "10px 14px",
         }}
       >
         <div
           style={{
-            color: "var(--nav-link)",
-            fontSize: "9px",
-            letterSpacing: "0.1em",
-            marginBottom: "6px",
+            alignItems: "baseline",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            justifyContent: "space-between",
           }}
         >
-          SYS.TIME // GREETING_MODULE
+          <div
+            style={{
+              color: "var(--foreground)",
+              fontSize: "14px",
+              fontWeight: 700,
+              letterSpacing: "-0.02em",
+              lineHeight: "1.3",
+            }}
+          >
+            {greeting}, I&apos;m Parminder{" "}
+            <span style={{ animation: "wave 2.5s infinite", display: "inline-block", fontSize: "14px", transformOrigin: "70% 70%" }}>👋</span>
+          </div>
+          <span
+            style={{
+              color: "var(--nav-link)",
+              fontSize: "10px",
+              letterSpacing: "0.04em",
+            }}
+          >
+            Full-Stack Developer · Founder of Kosh
+          </span>
         </div>
-        <div
-          style={{
-            color: "var(--foreground)",
-            fontSize: "22px",
-            fontWeight: 700,
-            letterSpacing: "-0.02em",
-            lineHeight: "1.3",
-          }}
-        >
-          {greeting}, I&apos;m Parminder{" "}
-          <span style={{ animation: "wave 2.5s infinite", display: "inline-block", fontSize: "22px", transformOrigin: "70% 70%" }}>👋</span>
-        </div>
-        <div
+
+        <p
           style={{
             color: "var(--nav-link-hover)",
             fontSize: "11px",
-            letterSpacing: "0.02em",
-            marginTop: "4px",
+            lineHeight: "1.5",
+            margin: 0,
           }}
         >
-          Full-Stack Developer · Founder · Open Source Enthusiast
-        </div>
-      </div>
-
-      {/* 3-Part About Grid */}
-      <div
-        style={{
-          display: "grid",
-          gap: "0px",
-          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-        }}
-      >
-        {aboutParts.map((part, index) => (
-          <div
-            key={part.id}
-            style={{
-              borderBottom: "1px solid var(--line-stroke)",
-              borderRight: index < aboutParts.length - 1 ? "1px solid var(--line-stroke)" : "none",
-              display: "flex",
-              flexDirection: "column",
-              gap: "8px",
-              padding: "14px",
-            }}
-          >
-            {/* Section Label */}
-            <div
-              style={{
-                alignItems: "center",
-                color: "var(--nav-link)",
-                display: "flex",
-                fontSize: "9px",
-                gap: "8px",
-                letterSpacing: "0.1em",
-              }}
-            >
-              <span
-                style={{
-                  border: "1.5px solid var(--foreground)",
-                  display: "inline-block",
-                  height: "8px",
-                  opacity: 0.6,
-                  width: "8px",
-                }}
-              />
-              <span>0{index + 1} {"//"} {part.label}</span>
-            </div>
-
-            {/* Section Text */}
-            <div
-              style={{
-                color: "var(--nav-link-hover)",
-                fontSize: "12px",
-                lineHeight: "1.7",
-              }}
-            >
-              {part.text}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Footer Metadata Bar */}
-      <div
-        style={{
-          alignItems: "center",
-          borderTop: "1px dashed var(--line-stroke)",
-          color: "var(--nav-link)",
-          display: "flex",
-          fontSize: "9px",
-          justifyContent: "space-between",
-          letterSpacing: "0.05em",
-          padding: "8px 14px",
-        }}
-      >
-        <span>NODE: ABOUT_ME // STATUS: RENDERED</span>
-        <span>GRID: 03_COL x 01_ROW</span>
+          Building fast, clean web and mobile products with React, Node.js, and cloud-native architectures.
+        </p>
       </div>
     </CadDraftBox>
   );
@@ -4374,7 +4296,7 @@ export default function Page() {
           <CadExperience />
 
           {/* CAD EDUCATION TIMELINE */}
-          <CadEducation />
+          {/* <CadEducation /> */}
 
           {/* CAD PROJECTS SCHEMA */}
           <CadProjects />
