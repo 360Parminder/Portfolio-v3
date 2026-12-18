@@ -338,11 +338,11 @@ export function Snowfall() {
     let lastResetSignal = resetSignalRef.current;
     let lastWipeTrigger = wipeTriggerRef.current;
 
-    const mascotImg = new window.Image();
-    mascotImg.src = "/wipe-mascot-sheet.png";
-    let mascotLoaded = false;
-    mascotImg.onload = () => {
-      mascotLoaded = true;
+    const rappelImg = new window.Image();
+    rappelImg.src = "/wipe-rappel-sheet.png";
+    let rappelLoaded = false;
+    rappelImg.onload = () => {
+      rappelLoaded = true;
     };
 
     interface WipeJob {
@@ -838,9 +838,9 @@ export function Snowfall() {
       ctx.save();
       ctx.imageSmoothingEnabled = false;
 
-      // Full-Body 8-bit Cleaning Mascot Sprite Sheet (1024x682, 6 cols x 4 rows)
-      if (mascotLoaded) {
-        const animTick = Math.floor(job.bobPhase * 2.5);
+      // Full-Body 8-bit Rappelling Cleaning Mascot on Rope (1024x682, 6 cols x 4 rows)
+      if (rappelLoaded) {
+        const animTick = Math.floor(job.bobPhase * 2.6);
         let col = 0;
         let row = 0;
         let flipX = false;
@@ -851,11 +851,12 @@ export function Snowfall() {
             [1, 0],
             [2, 0],
             [3, 0],
+            [4, 0],
+            [5, 0],
           ];
           [col, row] = dropFrames[animTick % dropFrames.length];
         } else if (job.phase === "ascend") {
           const ascendFrames: Array<[number, number]> = [
-            [1, 3],
             [2, 3],
             [3, 3],
             [4, 3],
@@ -863,31 +864,32 @@ export function Snowfall() {
           ];
           [col, row] = ascendFrames[Math.floor(job.bobPhase * 1.8) % ascendFrames.length];
         } else if (job.phase === "sweepTop") {
+          // Reach for spray -> spray mist -> high-reach squeegee across top edge
           const topFrames: Array<[number, number]> = [
-            [3, 0],
-            [4, 0],
-            [5, 0],
             [0, 1],
             [1, 1],
+            [2, 1],
+            [3, 1],
+            [4, 1],
             [0, 2],
+            [1, 2],
+            [2, 2],
           ];
           [col, row] = topFrames[animTick % topFrames.length];
           flipX = job.sweepDir < 0;
         } else {
-          // sweepGlass: spray -> foam scrub -> squeegee strokes -> low scrub -> cloth polish
+          // sweepGlass: spray -> mist -> squeegee drips -> low scrub -> white cloth polish
           const glassFrames: Array<[number, number]> = [
-            [3, 0],
-            [4, 0],
-            [3, 2],
             [2, 1],
-            [5, 1],
-            [1, 2],
-            [2, 2],
             [3, 1],
             [4, 1],
-            [4, 2],
+            [1, 2],
+            [2, 2],
+            [3, 2],
             [5, 2],
+            [4, 2],
             [0, 3],
+            [1, 3],
           ];
           [col, row] = glassFrames[animTick % glassFrames.length];
           flipX = job.sweepDir < 0;
@@ -900,13 +902,44 @@ export function Snowfall() {
         const spriteSize = 68;
         const half = spriteSize / 2;
 
+        // Exact X offset of the rope inside each 170x170 cell (null for no-rope cheering frames)
+        const ropeOffsetByCell: Array<number | null> = [
+          91, 91, 91, 102, 100, 94, // row 0
+          94, 94, 95, 95, 94, 94,   // row 1
+          94, 93, 93, 92, 106, 93,  // row 2
+          95, 96, 98, 105, null, null, // row 3
+        ];
+        const ropeCellX = ropeOffsetByCell[row * 6 + col];
+
         ctx.save();
         ctx.translate(mx, my);
         if (flipX) {
           ctx.scale(-1, 1);
         }
+
+        // Tile the exact 8x16 rope strip from the sprite sheet upward to the top edge
+        if (ropeCellX !== null && my > half) {
+          const scale = spriteSize / 170;
+          const destX = -half + ropeCellX * scale;
+          const destW = 8 * scale;
+          const destH = 16 * scale;
+          for (let dy = -half - destH; dy > -my - destH; dy -= destH) {
+            ctx.drawImage(
+              rappelImg,
+              sx + ropeCellX,
+              sy,
+              8,
+              16,
+              destX,
+              dy,
+              destW,
+              destH
+            );
+          }
+        }
+
         ctx.drawImage(
-          mascotImg,
+          rappelImg,
           sx,
           sy,
           170,

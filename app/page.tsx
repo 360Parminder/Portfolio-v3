@@ -2559,6 +2559,566 @@ function getCadGreetingText() {
 }
 
 /* ── CAD ABOUT ME SECTION ── */
+type InsightRangeKey = "24h" | "7d" | "30d" | "90d" | "all";
+
+interface InsightSeriesPoint {
+  axisLabel: string;
+  fullLabel: string;
+  views: number;
+  visitors: number;
+}
+
+interface InsightPayload {
+  source?: "vercel" | "fallback";
+  rangeLabel: string;
+  visitors: number;
+  visitorsDelta: number;
+  views: number;
+  viewsDelta: number;
+  newVisitors: number;
+  newVisitorsDelta: number;
+  devices: {
+    desktop: number;
+    mobile: number;
+    tablet: number;
+  };
+  series: InsightSeriesPoint[];
+}
+
+const DEFAULT_INSIGHTS: InsightPayload = {
+  rangeLabel: "LAST 7 DAYS",
+  visitors: 66,
+  visitorsDelta: -40.5,
+  views: 161,
+  viewsDelta: -18.7,
+  newVisitors: 61,
+  newVisitorsDelta: -44.5,
+  devices: { desktop: 39, mobile: 20, tablet: 9 },
+  series: [
+    { axisLabel: "SAT", fullLabel: "Sat 12 Dec", views: 2, visitors: 1 },
+    { axisLabel: "SUN", fullLabel: "Sun 13 Dec", views: 13, visitors: 5 },
+    { axisLabel: "MON", fullLabel: "Mon 14 Dec", views: 22, visitors: 8 },
+    { axisLabel: "TUE", fullLabel: "Tue 15 Dec", views: 6, visitors: 4 },
+    { axisLabel: "WED", fullLabel: "Wed 16 Dec", views: 23, visitors: 12 },
+    { axisLabel: "THU", fullLabel: "Thu 17 Dec", views: 54, visitors: 23 },
+    { axisLabel: "FRI", fullLabel: "Fri 18 Dec", views: 41, visitors: 13 },
+  ],
+};
+
+function buildSmoothCurvePath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  }
+  return d;
+}
+
+function CadInsights() {
+  const [range, setRange] = useState<InsightRangeKey>("7d");
+  const [data, setData] = useState<InsightPayload>(DEFAULT_INSIGHTS);
+  const [activeIndex, setActiveIndex] = useState<number>(2);
+  const hasTrackedRef = useRef(false);
+
+  useEffect(() => {
+    if (hasTrackedRef.current) return;
+    hasTrackedRef.current = true;
+    try {
+      const key = "portfolio_insight_vid";
+      let vid = window.localStorage.getItem(key);
+      let isNew = false;
+      if (!vid) {
+        vid = `v_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
+        window.localStorage.setItem(key, vid);
+        isNew = true;
+      }
+      void fetch("/api/insights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visitorId: vid, isNew }),
+      });
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/insights?range=${range}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: InsightPayload | null) => {
+        if (!cancelled && payload && Array.isArray(payload.series)) {
+          setData(payload);
+          setActiveIndex(Math.min(2, Math.max(0, payload.series.length - 1)));
+        }
+      })
+      .catch(() => {
+        // keep current snapshot
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [range]);
+
+  const ranges: Array<{ key: InsightRangeKey; label: string }> = [
+    { key: "24h", label: "24H" },
+    { key: "7d", label: "7D" },
+    { key: "30d", label: "30D" },
+    { key: "90d", label: "90D" },
+    { key: "all", label: "ALL" },
+  ];
+
+  const chartW = 720;
+  const chartH = 165;
+  const padTop = 14;
+  const padBottom = 10;
+  const plotH = chartH - padTop - padBottom;
+  const maxVal = Math.max(
+    1,
+    ...data.series.map((p) => Math.max(p.views, p.visitors))
+  );
+
+  const viewPts = data.series.map((p, i) => ({
+    x: data.series.length > 1 ? (i / (data.series.length - 1)) * chartW : chartW / 2,
+    y: padTop + plotH - (p.views / (maxVal * 1.12)) * plotH,
+  }));
+
+  const visitorPts = data.series.map((p, i) => ({
+    x: data.series.length > 1 ? (i / (data.series.length - 1)) * chartW : chartW / 2,
+    y: padTop + plotH - (p.visitors / (maxVal * 1.12)) * plotH,
+  }));
+
+  const viewPath = buildSmoothCurvePath(viewPts);
+  const visitorPath = buildSmoothCurvePath(visitorPts);
+  const areaPath =
+    viewPts.length > 0
+      ? `${viewPath} L ${viewPts[viewPts.length - 1].x.toFixed(2)} ${chartH} L ${viewPts[0].x.toFixed(2)} ${chartH} Z`
+      : "";
+
+  const clampedIdx = Math.min(activeIndex, Math.max(0, data.series.length - 1));
+  const activePoint = data.series[clampedIdx];
+  const activeViewPt = viewPts[clampedIdx];
+  const activeVisitorPt = visitorPts[clampedIdx];
+
+  const totalDevices = Math.max(
+    1,
+    data.devices.desktop + data.devices.mobile + data.devices.tablet
+  );
+  const desktopPct = Math.round((data.devices.desktop / totalDevices) * 100);
+  const mobilePct = Math.round((data.devices.mobile / totalDevices) * 100);
+  const tabletPct = Math.max(0, 100 - desktopPct - mobilePct);
+
+  const renderDelta = (delta: number) => {
+    const isUp = delta >= 0;
+    return (
+      <span
+        style={{
+          border: "1px solid var(--line-stroke-accent)",
+          color: isUp ? "#22c55e" : "var(--nav-link)",
+          fontSize: "9px",
+          letterSpacing: "0.06em",
+          padding: "1px 5px",
+        }}
+      >
+        {isUp ? "+" : "-"}
+        {Math.abs(delta).toFixed(1)}%
+      </span>
+    );
+  };
+
+  return (
+    <CadDraftBox
+      id="insights"
+      trigger="view"
+      strokeDuration={1.45}
+      style={{
+        fontFamily: "var(--font-geist-mono)",
+        fontSize: "12px",
+        marginTop: "24px",
+      }}
+    >
+      <CadDimensionLabel />
+
+      {/* CAD Header Bar */}
+      <div
+        style={{
+          alignItems: "center",
+          backgroundColor: "var(--line-fill-accent)",
+          borderBottom: "1px solid var(--line-stroke-accent)",
+          color: "var(--nav-link-hover)",
+          display: "flex",
+          flexWrap: "wrap",
+          fontSize: "10px",
+          gap: "8px",
+          justifyContent: "space-between",
+          letterSpacing: "0.1em",
+          padding: "8px 14px",
+        }}
+      >
+        <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
+          <span
+            style={{
+              backgroundColor: "#22c55e",
+              borderRadius: "50%",
+              display: "inline-block",
+              height: "6px",
+              width: "6px",
+            }}
+          />
+          <span>SPEC_DATA // INSIGHTS_TELEMETRY</span>
+        </div>
+
+        {/* Range Switcher */}
+        <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
+          <span style={{ color: "var(--nav-link)", fontSize: "9px" }}>{data.rangeLabel}</span>
+          <div
+            style={{
+              border: "1px solid var(--line-stroke-accent)",
+              display: "inline-flex",
+            }}
+          >
+            {ranges.map((r, i) => {
+              const isSelected = range === r.key;
+              return (
+                <button
+                  key={r.key}
+                  type="button"
+                  onClick={() => {
+                    playPenClickSound();
+                    setRange(r.key);
+                  }}
+                  style={{
+                    backgroundColor: isSelected ? "var(--foreground)" : "transparent",
+                    border: "none",
+                    borderRight:
+                      i < ranges.length - 1 ? "1px solid var(--line-stroke-accent)" : "none",
+                    color: isSelected ? "var(--background)" : "var(--nav-link)",
+                    cursor: "pointer",
+                    fontFamily: "var(--font-geist-mono)",
+                    fontSize: "9px",
+                    fontWeight: isSelected ? 700 : 500,
+                    letterSpacing: "0.08em",
+                    padding: "3px 7px",
+                    transition: "background-color 140ms ease, color 140ms ease",
+                  }}
+                >
+                  {r.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* 3-Column CAD Spec Metrics */}
+      <div
+        style={{
+          borderBottom: "1px dashed var(--line-stroke)",
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+        }}
+      >
+        {[
+          { code: "01", label: "VISITORS", value: data.visitors, delta: data.visitorsDelta },
+          { code: "02", label: "PAGE_VIEWS", value: data.views, delta: data.viewsDelta },
+          { code: "03", label: "NEW_VISITORS", value: data.newVisitors, delta: data.newVisitorsDelta },
+        ].map((kpi, idx) => (
+          <div
+            key={kpi.label}
+            style={{
+              borderRight: idx < 2 ? "1px solid var(--line-stroke)" : "none",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+              padding: "12px 14px",
+            }}
+          >
+            <div
+              style={{
+                alignItems: "center",
+                color: "var(--nav-link)",
+                display: "flex",
+                fontSize: "9px",
+                justifyContent: "space-between",
+                letterSpacing: "0.1em",
+              }}
+            >
+              <span>
+                {kpi.code} {"//"} {kpi.label}
+              </span>
+              {renderDelta(kpi.delta)}
+            </div>
+            <span
+              style={{
+                color: "var(--foreground)",
+                fontSize: "22px",
+                fontWeight: 700,
+                letterSpacing: "-0.02em",
+                lineHeight: 1.1,
+              }}
+            >
+              {kpi.value}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* CAD Vector Signal Plot */}
+      <div
+        style={{
+          borderBottom: "1px dashed var(--line-stroke)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+          padding: "14px",
+        }}
+      >
+        <div
+          style={{
+            alignItems: "center",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "10px",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ alignItems: "center", display: "flex", gap: "14px" }}>
+            <div style={{ alignItems: "center", display: "flex", gap: "6px" }}>
+              <span
+                style={{
+                  backgroundColor: "var(--foreground)",
+                  display: "inline-block",
+                  height: "2px",
+                  width: "12px",
+                }}
+              />
+              <span style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
+                VIEWS
+              </span>
+            </div>
+            <div style={{ alignItems: "center", display: "flex", gap: "6px" }}>
+              <span
+                style={{
+                  borderTop: "2px dashed #22c55e",
+                  display: "inline-block",
+                  height: "0px",
+                  width: "12px",
+                }}
+              />
+              <span style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
+                VISITORS
+              </span>
+            </div>
+          </div>
+
+          {activePoint && (
+            <div
+              style={{
+                backgroundColor: "var(--line-fill-accent)",
+                border: "1px solid var(--line-stroke-accent)",
+                color: "var(--foreground)",
+                fontSize: "9.5px",
+                letterSpacing: "0.06em",
+                padding: "2px 8px",
+              }}
+            >
+              {activePoint.fullLabel.toUpperCase()} · V:{activePoint.views} · U:{activePoint.visitors}
+            </div>
+          )}
+        </div>
+
+        {/* SVG Blueprint Grid + Curves */}
+        <div style={{ position: "relative", width: "100%" }}>
+          <svg
+            viewBox={`0 0 ${chartW} ${chartH}`}
+            preserveAspectRatio="none"
+            style={{ display: "block", height: "140px", overflow: "visible", width: "100%" }}
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (rect.width <= 0 || data.series.length <= 1) return;
+              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const nearest = Math.round(ratio * (data.series.length - 1));
+              if (nearest !== activeIndex) {
+                setActiveIndex(nearest);
+              }
+            }}
+          >
+            <defs>
+              <linearGradient id="cadInsightsViewsArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--foreground)" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="var(--foreground)" stopOpacity="0.01" />
+              </linearGradient>
+            </defs>
+
+            {/* Horizontal CAD Grid Lines */}
+            {[0.25, 0.5, 0.75, 1].map((t) => (
+              <line
+                key={t}
+                x1={0}
+                y1={chartH * t}
+                x2={chartW}
+                y2={chartH * t}
+                stroke="var(--line-stroke)"
+                strokeDasharray="3 4"
+                strokeWidth="1"
+              />
+            ))}
+
+            {/* Area Fill */}
+            {areaPath && <path d={areaPath} fill="url(#cadInsightsViewsArea)" />}
+
+            {/* Active Vertical Crosshair */}
+            {activeViewPt && (
+              <line
+                x1={activeViewPt.x}
+                y1={0}
+                x2={activeViewPt.x}
+                y2={chartH}
+                stroke="var(--line-stroke-accent)"
+                strokeDasharray="2 2"
+                strokeWidth="1"
+              />
+            )}
+
+            {/* Views Curve */}
+            {viewPath && (
+              <path
+                d={viewPath}
+                fill="none"
+                stroke="var(--foreground)"
+                strokeLinecap="round"
+                strokeWidth="1.8"
+              />
+            )}
+
+            {/* Visitors Dashed Curve */}
+            {visitorPath && (
+              <path
+                d={visitorPath}
+                fill="none"
+                stroke="#22c55e"
+                strokeDasharray="5 4"
+                strokeLinecap="round"
+                strokeWidth="1.6"
+              />
+            )}
+
+            {/* CAD Square Node Markers */}
+            {activeViewPt && (
+              <rect
+                x={activeViewPt.x - 3.5}
+                y={activeViewPt.y - 3.5}
+                width="7"
+                height="7"
+                fill="var(--foreground)"
+                stroke="var(--background)"
+                strokeWidth="1.5"
+              />
+            )}
+            {activeVisitorPt && (
+              <rect
+                x={activeVisitorPt.x - 3}
+                y={activeVisitorPt.y - 3}
+                width="6"
+                height="6"
+                fill="#22c55e"
+                stroke="var(--background)"
+                strokeWidth="1.5"
+              />
+            )}
+          </svg>
+        </div>
+
+        {/* X-Axis Labels */}
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          {data.series.map((pt, i) => (
+            <button
+              key={`${pt.axisLabel}-${i}`}
+              type="button"
+              onClick={() => setActiveIndex(i)}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: i === clampedIdx ? "var(--foreground)" : "var(--nav-link)",
+                cursor: "pointer",
+                fontFamily: "var(--font-geist-mono)",
+                fontSize: "9px",
+                fontWeight: i === clampedIdx ? 700 : 500,
+                letterSpacing: "0.08em",
+                padding: 0,
+              }}
+            >
+              {pt.axisLabel}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* CAD Device Proportion Bar + Footer */}
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: "8px",
+          padding: "10px 14px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            height: "5px",
+            overflow: "hidden",
+            width: "100%",
+          }}
+        >
+          <div style={{ backgroundColor: "var(--foreground)", width: `${desktopPct}%` }} />
+          <div style={{ backgroundColor: "#22c55e", width: `${mobilePct}%` }} />
+          <div style={{ backgroundColor: "var(--nav-link)", width: `${tabletPct}%` }} />
+        </div>
+
+        <div
+          style={{
+            alignItems: "center",
+            display: "flex",
+            flexWrap: "wrap",
+            fontSize: "9.5px",
+            gap: "12px",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: "14px" }}>
+            {[
+              { label: "DESKTOP", count: data.devices.desktop, pct: desktopPct, dot: "var(--foreground)" },
+              { label: "MOBILE", count: data.devices.mobile, pct: mobilePct, dot: "#22c55e" },
+              { label: "TABLET", count: data.devices.tablet, pct: tabletPct, dot: "var(--nav-link)" },
+            ].map((dev) => (
+              <div key={dev.label} style={{ alignItems: "center", display: "flex", gap: "5px" }}>
+                <span style={{ backgroundColor: dev.dot, display: "inline-block", height: "6px", width: "6px" }} />
+                <span style={{ color: "var(--nav-link)", letterSpacing: "0.06em" }}>{dev.label}</span>
+                <span style={{ color: "var(--foreground)", fontWeight: 600 }}>{dev.count}</span>
+                <span style={{ color: "var(--nav-link)" }}>({dev.pct}%)</span>
+              </div>
+            ))}
+          </div>
+
+          <span style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
+            {data.source === "vercel" ? "SYS.ANALYTICS // VERCEL" : "SYS.ANALYTICS // IN-HOUSE"}
+          </span>
+        </div>
+      </div>
+    </CadDraftBox>
+  );
+}
+
 function CadAboutMe() {
   const [greeting, setGreeting] = useState("Good Evening");
 
@@ -4303,6 +4863,9 @@ export default function Page() {
 
           {/* CAD PRODUCT & PAYMENT FLOW LAB */}
           <CadProductFlows />
+
+          {/* CAD INSIGHTS CARD */}
+          <CadInsights />
 
           {/* INSPIRED BY */}
           <CadDraftBox
