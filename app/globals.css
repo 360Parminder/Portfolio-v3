@@ -14,6 +14,8 @@
   --nav-link: rgba(0, 0, 0, 0.45);
   --nav-link-hover: rgba(0, 0, 0, 0.85);
   --ram-notch: rgba(255, 255, 255, 0.7);
+  --chart-grain-opacity: 0.18;
+  --chart-grain-blend: multiply;
 
   /* Content column — inner edges of the vertical border bands */
   --col-left: 490px;
@@ -44,6 +46,8 @@
     --nav-link: rgba(255, 255, 255, 0.5);
     --nav-link-hover: rgba(255, 255, 255, 0.9);
     --ram-notch: rgba(0, 0, 0, 0.5);
+    --chart-grain-opacity: 0.085;
+    --chart-grain-blend: screen;
   }
 }
 
@@ -63,12 +67,14 @@ html.dark {
   --nav-link: rgba(255, 255, 255, 0.5);
   --nav-link-hover: rgba(255, 255, 255, 0.9);
   --ram-notch: rgba(0, 0, 0, 0.5);
+  --chart-grain-opacity: 0.085;
+  --chart-grain-blend: screen;
 }
 
 /* Explicit Light Theme Overrides */
 :root[data-theme="light"],
 html.light {
-  --background: #f5f5f7;
+  --background: #efede5;
   --foreground: #171717;
 
   --line-stroke: rgba(0, 0, 0, 0.10);
@@ -80,13 +86,29 @@ html.light {
   --nav-link: rgba(0, 0, 0, 0.45);
   --nav-link-hover: rgba(0, 0, 0, 0.85);
   --ram-notch: rgba(255, 255, 255, 0.7);
+  --chart-grain-opacity: 0.18;
+  --chart-grain-blend: multiply;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  position: relative;
+}
+
+/* Tactile heavy matte chart-paper texture (fine tooth + soft cotton pulp) */
+body::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='fine'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23fine)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 320 320' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='pulp'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.065' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23pulp)'/%3E%3C/svg%3E");
+  content: "";
+  inset: 0;
+  mix-blend-mode: var(--chart-grain-blend);
+  opacity: var(--chart-grain-opacity);
+  pointer-events: none;
+  position: fixed;
+  z-index: 0;
 }
 
 body {
