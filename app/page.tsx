@@ -59,30 +59,11 @@ function ClockIcon(props: React.SVGProps<SVGSVGElement>) {
   );
 }
 
-function UserBadgeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
-    </svg>
-  );
-}
-
 function MailIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
       <polyline points="22,6 12,13 2,6" />
-    </svg>
-  );
-}
-
-function GlobeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <line x1="2" y1="12" x2="22" y2="12" />
-      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
     </svg>
   );
 }
@@ -188,30 +169,6 @@ function LinkedinIcon() {
   );
 }
 
-function DailyDevIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-    </svg>
-  );
-}
-
-function DiscordIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .373-.292.074.074 0 0 1 .077-.01c3.927 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
-    </svg>
-  );
-}
-
-function MediumIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M13.54 12a6.8 6.8 0 0 1-6.77 6.82A6.8 6.8 0 0 1 0 12a6.8 6.8 0 0 1 6.77-6.82A6.8 6.8 0 0 1 13.54 12zM20.96 12c0 3.54-1.51 6.42-3.38 6.42-1.87 0-3.39-2.88-3.39-6.42s1.52-6.42 3.39-6.42c1.87 0 3.38 2.88 3.38 6.42M24 12c0 3.17-.53 5.75-1.19 5.75-.66 0-1.19-2.58-1.19-5.75s.53-5.75 1.19-5.75C23.47 6.25 24 8.83 24 12z" />
-    </svg>
-  );
-}
-
 const BORDER_BEAM_SEGMENTS = [
   { length: 0.34, offset: 0, opacity: 0.04, width: 1.0, glow: false },
   { length: 0.295, offset: 0.03, opacity: 0.05, width: 1.05, glow: false },
@@ -300,6 +257,17 @@ function HoverBorderBeam({
   );
 }
 
+interface LiveSocialPreview {
+  ok: boolean;
+  name: string | null;
+  handle: string | null;
+  bio: string | null;
+  avatar: string | null;
+  stats: string | null;
+}
+
+const socialPreviewCache = new Map<string, LiveSocialPreview>();
+
 function SocialCard({
   href,
   label,
@@ -310,51 +278,260 @@ function SocialCard({
   icon: React.ReactNode;
 }) {
   const [isHovered, setIsHovered] = useState(false);
+  const [preview, setPreview] = useState<LiveSocialPreview | null>(() => socialPreviewCache.get(href) ?? null);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const shouldReduceMotion = useReducedMotion();
 
+  useEffect(() => {
+    if (!isHovered || preview || fetchFailed) return;
+    let cancelled = false;
+    fetch(`/api/social-preview?url=${encodeURIComponent(href)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: LiveSocialPreview | null) => {
+        if (cancelled) return;
+        if (data) {
+          socialPreviewCache.set(href, data);
+          setPreview(data);
+        } else {
+          setFetchFailed(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFetchFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchFailed, href, isHovered, preview]);
+
+  const loading = isHovered && !preview && !fetchFailed;
+
+  const cleanUrl = href.replace(/^https?:\/\//, "");
+
   return (
-    <motion.a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+    <div
+      style={{ position: "relative", zIndex: isHovered ? 40 : 1 }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      animate={{
-        y: isHovered && !shouldReduceMotion ? -2 : 0,
-        scale: isHovered && !shouldReduceMotion ? 1.015 : 1,
-      }}
-      whileTap={{ scale: 0.98, y: 0 }}
-      transition={{
-        type: "spring",
-        stiffness: 320,
-        damping: 26,
-        mass: 0.7,
-      }}
-      style={{
-        alignItems: "center",
-        backgroundColor: isHovered ? "var(--line-fill-accent)" : "var(--background)",
-        border: `1px solid ${isHovered && shouldReduceMotion ? "var(--line-stroke-accent)" : "var(--line-stroke)"}`,
-        borderRadius: "4px",
-        boxShadow: isHovered
-          ? "0 8px 20px -6px rgba(0, 0, 0, 0.24), 0 2px 6px -2px rgba(0, 0, 0, 0.12)"
-          : "0 0 0 0 rgba(0, 0, 0, 0)",
-        color: "var(--foreground)",
-        display: "flex",
-        fontSize: "11px",
-        gap: "6px",
-        padding: "5px 10px",
-        position: "relative",
-        textDecoration: "none",
-        transition:
-          "background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
-        zIndex: isHovered ? 20 : 1,
-      }}
     >
-      <HoverBorderBeam active={isHovered && !shouldReduceMotion} rx={3.5} />
+      {/* Pointed-Corner CAD Rectangle Preview Popover with Extended Drafting Lines */}
+      <AnimatePresence>
+        {isHovered && (
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.97 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            style={{
+              backgroundColor: "var(--background)",
+              borderRadius: "0px",
+              bottom: "calc(100% + 14px)",
+              boxShadow: "0 14px 32px -8px rgba(0, 0, 0, 0.45)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              left: "50%",
+              marginLeft: "-120px",
+              padding: "11px 13px",
+              pointerEvents: "none",
+              position: "absolute",
+              width: "240px",
+              zIndex: 50,
+            }}
+          >
+            {/* 4 CAD Drafting Lines Extending 8px Past Each Pointed Corner */}
+            <span
+              aria-hidden="true"
+              style={{
+                backgroundColor: "var(--line-stroke-accent)",
+                height: "1px",
+                left: "-8px",
+                position: "absolute",
+                right: "-8px",
+                top: 0,
+              }}
+            />
+            <span
+              aria-hidden="true"
+              style={{
+                backgroundColor: "var(--line-stroke-accent)",
+                bottom: 0,
+                height: "1px",
+                left: "-8px",
+                position: "absolute",
+                right: "-8px",
+              }}
+            />
+            <span
+              aria-hidden="true"
+              style={{
+                backgroundColor: "var(--line-stroke-accent)",
+                bottom: "-8px",
+                left: 0,
+                position: "absolute",
+                top: "-8px",
+                width: "1px",
+              }}
+            />
+            <span
+              aria-hidden="true"
+              style={{
+                backgroundColor: "var(--line-stroke-accent)",
+                bottom: "-8px",
+                position: "absolute",
+                right: 0,
+                top: "-8px",
+                width: "1px",
+              }}
+            />
 
-      {icon}
-      <span>{label}</span>
-    </motion.a>
+            {/* Top Platform Row */}
+            <div
+              style={{
+                alignItems: "center",
+                borderBottom: "1px dashed var(--line-stroke)",
+                display: "flex",
+                justifyContent: "space-between",
+                paddingBottom: "6px",
+              }}
+            >
+              <div style={{ alignItems: "center", color: "var(--foreground)", display: "flex", gap: "6px", fontSize: "10px", fontWeight: 700 }}>
+                {icon}
+                <span>{label}</span>
+              </div>
+              <span style={{ color: preview?.ok ? "#22c55e" : "var(--nav-link)", fontSize: "8px", letterSpacing: "0.08em" }}>
+                {loading ? "SYNCING..." : preview?.ok ? "LIVE" : "LINK"}
+              </span>
+            </div>
+
+            {/* Live Account Data */}
+            {loading && !preview ? (
+              <div style={{ color: "var(--nav-link)", fontSize: "9.5px", letterSpacing: "0.06em", padding: "8px 0" }}>
+                FETCHING LIVE PROFILE...
+              </div>
+            ) : preview?.ok ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
+                  {preview.avatar && (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={preview.avatar}
+                      alt={preview.name ?? label}
+                      width={30}
+                      height={30}
+                      style={{
+                        border: "1px solid var(--line-stroke-accent)",
+                        borderRadius: "0px",
+                        flexShrink: 0,
+                        objectFit: "cover",
+                      }}
+                    />
+                  )}
+                  <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                    <span style={{ color: "var(--foreground)", fontSize: "11px", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {preview.name}
+                    </span>
+                    {preview.handle && (
+                      <span style={{ color: "var(--nav-link)", fontSize: "9.5px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {preview.handle}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {preview.bio && (
+                  <p
+                    style={{
+                      color: "var(--nav-link-hover)",
+                      display: "-webkit-box",
+                      fontFamily: "var(--font-geist-sans)",
+                      fontSize: "10.5px",
+                      lineHeight: 1.35,
+                      margin: 0,
+                      overflow: "hidden",
+                      WebkitBoxOrient: "vertical",
+                      WebkitLineClamp: 3,
+                    }}
+                  >
+                    {preview.bio}
+                  </p>
+                )}
+                {preview.stats && (
+                  <div style={{ color: "var(--nav-link)", fontSize: "8.5px", letterSpacing: "0.06em" }}>
+                    {preview.stats}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span style={{ color: "var(--foreground)", fontSize: "10.5px", fontWeight: 700, wordBreak: "break-all" }}>
+                  {preview?.handle ?? cleanUrl}
+                </span>
+                <span style={{ color: "var(--nav-link)", fontFamily: "var(--font-geist-sans)", fontSize: "10px", lineHeight: 1.35 }}>
+                  {cleanUrl} — live preview restricted by platform.
+                </span>
+              </div>
+            )}
+
+            {/* Bottom Action Indicator */}
+            <div
+              style={{
+                alignItems: "center",
+                borderTop: "1px solid var(--line-stroke)",
+                color: "var(--nav-link)",
+                display: "flex",
+                fontSize: "8.5px",
+                justifyContent: "space-between",
+                letterSpacing: "0.08em",
+                paddingTop: "6px",
+              }}
+            >
+              <span>{cleanUrl}</span>
+              <span>↗</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <motion.a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        animate={{
+          y: isHovered && !shouldReduceMotion ? -2 : 0,
+          scale: isHovered && !shouldReduceMotion ? 1.015 : 1,
+        }}
+        whileTap={{ scale: 0.98, y: 0 }}
+        transition={{
+          type: "spring",
+          stiffness: 320,
+          damping: 26,
+          mass: 0.7,
+        }}
+        style={{
+          alignItems: "center",
+          backgroundColor: isHovered ? "var(--line-fill-accent)" : "var(--background)",
+          border: `1px solid ${isHovered && shouldReduceMotion ? "var(--line-stroke-accent)" : "var(--line-stroke)"}`,
+          borderRadius: "4px",
+          boxShadow: isHovered
+            ? "0 8px 20px -6px rgba(0, 0, 0, 0.24), 0 2px 6px -2px rgba(0, 0, 0, 0.12)"
+            : "0 0 0 0 rgba(0, 0, 0, 0)",
+          color: "var(--foreground)",
+          display: "flex",
+          fontSize: "11px",
+          gap: "6px",
+          padding: "5px 10px",
+          position: "relative",
+          textDecoration: "none",
+          transition:
+            "background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+        }}
+      >
+        <HoverBorderBeam active={isHovered && !shouldReduceMotion} rx={3.5} />
+
+        {icon}
+        <span>{label}</span>
+      </motion.a>
+    </div>
   );
 }
 
@@ -2122,7 +2299,7 @@ function CadGithubChart() {
           fontSize: "10px",
           justifyContent: "space-between",
           letterSpacing: "0.1em",
-          padding: "8px 14px",
+          padding: "6px 14px",
         }}
       >
         <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
@@ -3219,6 +3396,364 @@ function CadAboutMe() {
   );
 }
 
+const TESTIMONIAL_TWEET_URLS: string[] = [
+  "https://x.com/prnvprshnt/status/2137993872752148825?LW=9QGsdBxOhdWaiczLI-g&s=20",
+  "https://x.com/aligunesimv/status/2135343915679068436?2A=1ADFcRGFCiqWhKr7YDg&s=20",
+  "https://x.com/ankit_twt/status/2133783700584464690?Ob=O5ZdzSd3-JM9VXeWTeo&s=20",
+  "https://x.com/raigenlabs/status/2133655891123810470?2N=IxzuIrxVEStNe16XeRE&s=20",
+  "https://x.com/raigenlabs/status/2133625257324101795?9W=F0yhI8NewvTzjKEEZJM&s=20",
+  "https://x.com/radiumcoders/status/2124844373666050078?SJ=81pDJq0AlCoftx4dX4A&s=20",
+  // Add more X post URLs here anytime — they automatically join the infinite loop.
+];
+
+interface LiveTweetTestimonial {
+  ok: boolean;
+  id: string;
+  url: string;
+  authorName: string | null;
+  handle: string | null;
+  avatar: string | null;
+  text: string | null;
+  createdAt: string | null;
+  verified: boolean;
+  likes: number | null;
+}
+
+function parseFallbackTweet(rawUrl: string, idx: number): LiveTweetTestimonial {
+  try {
+    const parsed = new URL(rawUrl);
+    const match = parsed.pathname.match(/^\/([^/]+)\/status\/(\d+)/);
+    if (match) {
+      return {
+        ok: false,
+        id: match[2],
+        url: `https://x.com/${match[1]}/status/${match[2]}`,
+        authorName: null,
+        handle: `@${match[1]}`,
+        avatar: null,
+        text: null,
+        createdAt: null,
+        verified: false,
+        likes: null,
+      };
+    }
+  } catch {
+    // ignore malformed url
+  }
+  return {
+    ok: false,
+    id: `post-${idx}`,
+    url: rawUrl,
+    authorName: null,
+    handle: null,
+    avatar: null,
+    text: null,
+    createdAt: null,
+    verified: false,
+    likes: null,
+  };
+}
+
+function CadTestimonials() {
+  const [tweets, setTweets] = useState<LiveTweetTestimonial[]>(() =>
+    TESTIMONIAL_TWEET_URLS.map((url, idx) => parseFallbackTweet(url, idx))
+  );
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      TESTIMONIAL_TWEET_URLS.map((url, idx) =>
+        fetch(`/api/x-embed?url=${encodeURIComponent(url)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: LiveTweetTestimonial | null) => data ?? parseFallbackTweet(url, idx))
+          .catch(() => parseFallbackTweet(url, idx))
+      )
+    ).then((results) => {
+      if (!cancelled) {
+        setTweets(results);
+        setLoaded(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Ensure each half-track fills wide screens seamlessly even with 1–2 posts
+  const repeatCount = Math.max(1, Math.ceil(4 / Math.max(1, tweets.length)));
+  const halfTrack: LiveTweetTestimonial[] = [];
+  for (let r = 0; r < repeatCount; r++) {
+    halfTrack.push(...tweets);
+  }
+  const loopItems = [...halfTrack, ...halfTrack];
+
+  const formatTweetDate = (raw: string | null) => {
+    if (!raw) return null;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+
+  return (
+    <CadDraftBox
+      id="testimonials"
+      trigger="view"
+      strokeDuration={1.45}
+      style={{
+        fontFamily: "var(--font-geist-mono)",
+        fontSize: "12px",
+        marginTop: "24px",
+      }}
+    >
+      <CadDimensionLabel />
+
+      {/* Header Bar */}
+      <div
+        style={{
+          alignItems: "center",
+          backgroundColor: "var(--line-fill-accent)",
+          borderBottom: "1px solid var(--line-stroke-accent)",
+          color: "var(--nav-link-hover)",
+          display: "flex",
+          fontSize: "10px",
+          justifyContent: "space-between",
+          letterSpacing: "0.1em",
+          padding: "6px 14px",
+        }}
+      >
+        <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
+          <span
+            style={{
+              backgroundColor: "#22c55e",
+              borderRadius: "50%",
+              display: "inline-block",
+              height: "6px",
+              width: "6px",
+            }}
+          />
+          <span>SPEC_DATA // TESTIMONIALS</span>
+        </div>
+        <span>
+          {String(TESTIMONIAL_TWEET_URLS.length).padStart(2, "0")}_X_POSTS · LOOP
+        </span>
+      </div>
+
+      {/* Infinite Marquee Loop of Real X Posts (pauses on hover) */}
+      <div
+        className="cad-testimonial-marquee scrollbar-hide"
+        style={{
+          overflow: "hidden",
+          position: "relative",
+          width: "100%",
+        }}
+      >
+        {/* Subtle left/right fade edges */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: "linear-gradient(90deg, var(--background) 0%, transparent 100%)",
+            bottom: 0,
+            left: 0,
+            pointerEvents: "none",
+            position: "absolute",
+            top: 0,
+            width: "36px",
+            zIndex: 5,
+          }}
+        />
+        <div
+          aria-hidden="true"
+          style={{
+            background: "linear-gradient(270deg, var(--background) 0%, transparent 100%)",
+            bottom: 0,
+            pointerEvents: "none",
+            position: "absolute",
+            right: 0,
+            top: 0,
+            width: "36px",
+            zIndex: 5,
+          }}
+        />
+
+        <div className="cad-testimonial-track">
+          {loopItems.map((tweet, idx) => {
+            const dateText = formatTweetDate(tweet.createdAt);
+            return (
+              <a
+                key={`${tweet.id}-${idx}`}
+                href={tweet.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  backgroundColor: "var(--background)",
+                  border: "1px solid var(--line-stroke-accent)",
+                  display: "flex",
+                  flexDirection: "column",
+                  flexShrink: 0,
+                  gap: "7px",
+                  justifyContent: "space-between",
+                  padding: "9px 12px",
+                  textDecoration: "none",
+                  transition: "border-color 160ms ease, background-color 160ms ease",
+                  width: "290px",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "var(--line-fill-accent)";
+                  e.currentTarget.style.borderColor = "var(--foreground)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "var(--background)";
+                  e.currentTarget.style.borderColor = "var(--line-stroke-accent)";
+                }}
+              >
+                {/* Top Author Row */}
+                <div
+                  style={{
+                    alignItems: "center",
+                    display: "flex",
+                    gap: "8px",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <div style={{ alignItems: "center", display: "flex", gap: "8px", minWidth: 0 }}>
+                    {tweet.avatar ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={tweet.avatar}
+                        alt={tweet.authorName ?? tweet.handle ?? "X user"}
+                        width={24}
+                        height={24}
+                        style={{
+                          border: "1px solid var(--line-stroke-accent)",
+                          borderRadius: "50%",
+                          flexShrink: 0,
+                          objectFit: "cover",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          alignItems: "center",
+                          backgroundColor: "var(--line-fill-accent)",
+                          border: "1px solid var(--line-stroke-accent)",
+                          borderRadius: "50%",
+                          color: "var(--foreground)",
+                          display: "flex",
+                          flexShrink: 0,
+                          height: "24px",
+                          justifyContent: "center",
+                          width: "24px",
+                        }}
+                      >
+                        <XIcon />
+                      </div>
+                    )}
+                    <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                      <span
+                        style={{
+                          color: "var(--foreground)",
+                          fontFamily: "var(--font-geist-sans)",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {tweet.authorName ?? tweet.handle ?? "X Post"}
+                      </span>
+                      {tweet.handle && (
+                        <span
+                          style={{
+                            color: "var(--nav-link)",
+                            fontSize: "9.5px",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {tweet.handle}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <span style={{ color: "var(--nav-link)", flexShrink: 0 }}>
+                    <XIcon />
+                  </span>
+                </div>
+
+                {/* Live Tweet Content */}
+                {!loaded && !tweet.ok ? (
+                  <div
+                    style={{
+                      color: "var(--nav-link)",
+                      fontSize: "10px",
+                      letterSpacing: "0.06em",
+                      padding: "8px 0",
+                    }}
+                  >
+                    SYNCING X POST...
+                  </div>
+                ) : tweet.ok && tweet.text ? (
+                  <p
+                    style={{
+                      color: "var(--nav-link-hover)",
+                      display: "-webkit-box",
+                      fontFamily: "var(--font-geist-sans)",
+                      fontSize: "11px",
+                      lineHeight: "1.4",
+                      margin: 0,
+                      overflow: "hidden",
+                      WebkitBoxOrient: "vertical",
+                      WebkitLineClamp: 3,
+                      whiteSpace: "pre-line",
+                    }}
+                  >
+                    {tweet.text}
+                  </p>
+                ) : (
+                  <p
+                    style={{
+                      color: "var(--nav-link)",
+                      fontFamily: "var(--font-geist-sans)",
+                      fontSize: "11px",
+                      lineHeight: "1.4",
+                      margin: 0,
+                    }}
+                  >
+                    Live post preview unavailable — click to view on X.
+                  </p>
+                )}
+
+                {/* Footer Metadata */}
+                <div
+                  style={{
+                    alignItems: "center",
+                    borderTop: "1px dashed var(--line-stroke)",
+                    color: "var(--nav-link)",
+                    display: "flex",
+                    fontSize: "9px",
+                    justifyContent: "space-between",
+                    letterSpacing: "0.05em",
+                    paddingTop: "6px",
+                  }}
+                >
+                  <span>
+                    {dateText ?? (tweet.likes !== null ? `${tweet.likes} LIKES` : "X.COM")}
+                    {dateText && tweet.likes !== null ? ` · ${tweet.likes} LIKES` : ""}
+                  </span>
+                  <span style={{ color: "var(--foreground)" }}>VIEW ON X ↗</span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    </CadDraftBox>
+  );
+}
+
 function CadHeroCanvas() {
   const { draftEpoch, instantDone, isResetting } = useCadDraft();
   const isDrawing = !instantDone && !isResetting;
@@ -3595,7 +4130,7 @@ function HeroNameNote({
       >
         {instantDone ? (
           <motion.a
-            href="mailto:360.parimnder@gmail.com?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
+            href="mailto:hello@parminder.pro?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
             title="Available for freelance - send email"
             aria-label="Available for freelance - send email to Parminder Singh"
             onClick={playHireSound}
@@ -3613,7 +4148,7 @@ function HeroNameNote({
           </motion.a>
         ) : (
           <motion.a
-            href="mailto:360.parimnder@gmail.com?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
+            href="mailto:hello@parminder.pro?subject=Freelance%20Project%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20have%20a%20project%20and%20would%20love%20to%20work%20with%20you.%0A%0ABest%20regards%2C"
             title="Available for freelance - send email"
             aria-label="Available for freelance - send email to Parminder Singh"
             onClick={playHireSound}
@@ -3739,8 +4274,8 @@ function HeroHireMeNote({
           }}
         >
           <a
-            href="mailto:360.parimnder@gmail.com?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
-            title="Send email to Parminder (360.parimnder@gmail.com)"
+            href="mailto:hello@parminder.pro?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
+            title="Send email to Parminder (hello@parminder.pro)"
             aria-label="Hire me - send email to Parminder Singh"
             style={{
               color: "inherit",
@@ -3765,8 +4300,8 @@ function HeroHireMeNote({
           }}
         >
           <a
-            href="mailto:360.parimnder@gmail.com?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
-            title="Send email to Parminder (360.parimnder@gmail.com)"
+            href="mailto:hello@parminder.pro?subject=Hiring%20Inquiry%20%E2%80%94%20Parminder%20Singh&body=Hi%20Parminder%2C%0A%0AI%20came%20across%20your%20portfolio%20and%20would%20love%20to%20discuss%20an%20opportunity%20with%20you.%0A%0ABest%20regards%2C"
+            title="Send email to Parminder (hello@parminder.pro)"
             aria-label="Hire me - send email to Parminder Singh"
             style={{
               color: "inherit",
@@ -4599,7 +5134,7 @@ export default function Page() {
                 fontSize: "10px",
                 justifyContent: "space-between",
                 letterSpacing: "0.1em",
-                padding: "8px 14px",
+                padding: "6px 14px",
               }}
             >
               <div style={{ alignItems: "center", display: "flex", gap: "8px" }}>
@@ -4624,8 +5159,8 @@ export default function Page() {
                   borderRight: "1px solid var(--line-stroke)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
+                  gap: "2px",
+                  padding: "8px 14px",
                 }}
               >
                 <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
@@ -4634,7 +5169,7 @@ export default function Page() {
                 <div style={{ alignItems: "center", color: "var(--foreground)", display: "flex", fontWeight: 500, gap: "8px" }}>
                   <BriefcaseIcon />
                   <span>Building</span>
-                  <Link className="text-primary" href="https://kosh.uno">@Kosh</Link>
+                  <Link className="text-primary" href="https://swasthya.pro" target="_blank" rel="noopener noreferrer">@Swasthya</Link>
                 </div>
               </div>
 
@@ -4645,8 +5180,8 @@ export default function Page() {
                   borderRight: "1px solid var(--line-stroke)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
+                  gap: "2px",
+                  padding: "8px 14px",
                 }}
               >
                 <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
@@ -4658,8 +5193,8 @@ export default function Page() {
                   <Image
                     src="/india.png"
                     alt="India flag"
-                    width={20}
-                    height={20}
+                    width={18}
+                    height={18}
                   />
                 </div>
               </div>
@@ -4671,8 +5206,8 @@ export default function Page() {
                   borderRight: "1px solid var(--line-stroke)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
+                  gap: "2px",
+                  padding: "8px 14px",
                 }}
               >
                 <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
@@ -4684,42 +5219,22 @@ export default function Page() {
                 </div>
               </div>
 
-              {/* Item 4: Pronouns */}
+              {/* Item 4: Email */}
               <div
                 style={{
                   borderBottom: "1px solid var(--line-stroke)",
                   borderRight: "1px solid var(--line-stroke)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
+                  gap: "2px",
+                  padding: "8px 14px",
                 }}
               >
                 <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
-                  04 // PRONOUNS
-                </div>
-                <div style={{ alignItems: "center", color: "var(--foreground)", display: "flex", fontWeight: 500, gap: "8px" }}>
-                  <UserBadgeIcon />
-                  <span>he / him</span>
-                </div>
-              </div>
-
-              {/* Item 5: Email */}
-              <div
-                style={{
-                  borderBottom: "1px solid var(--line-stroke)",
-                  borderRight: "1px solid var(--line-stroke)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
-                }}
-              >
-                <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
-                  05 // EMAIL_COMM
+                  04 // EMAIL_COMM
                 </div>
                 <a
-                  href="mailto:360.parimnder@gmail.com"
+                  href="mailto:hello@parminder.pro"
                   style={{
                     alignItems: "center",
                     color: "var(--foreground)",
@@ -4732,41 +5247,7 @@ export default function Page() {
                   onMouseLeave={(e) => e.currentTarget.style.color = "var(--foreground)"}
                 >
                   <MailIcon />
-                  <span>360.parimnder@gmail.com</span>
-                </a>
-              </div>
-
-              {/* Item 6: Website */}
-              <div
-                style={{
-                  borderBottom: "1px solid var(--line-stroke)",
-                  borderRight: "1px solid var(--line-stroke)",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "4px",
-                  padding: "12px 14px",
-                }}
-              >
-                <div style={{ color: "var(--nav-link)", fontSize: "9px", letterSpacing: "0.08em" }}>
-                  06 // WEB_DOMAIN
-                </div>
-                <a
-                  href="https://parminder.pro"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    alignItems: "center",
-                    color: "var(--foreground)",
-                    display: "flex",
-                    fontWeight: 500,
-                    gap: "8px",
-                    textDecoration: "none",
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.color = "var(--nav-link-hover)"}
-                  onMouseLeave={(e) => e.currentTarget.style.color = "var(--foreground)"}
-                >
-                  <GlobeIcon />
-                  <span>parminder.pro</span>
+                  <span>hello@parminder.pro</span>
                 </a>
               </div>
             </div>
@@ -4813,9 +5294,6 @@ export default function Page() {
                 { href: "https://x.com/360parminder", label: "X", icon: <XIcon /> },
                 { href: "https://github.com/360Parminder", label: "GitHub", icon: <GithubSocialIcon /> },
                 { href: "https://linkedin.com/in/360parminder", label: "LinkedIn", icon: <LinkedinIcon /> },
-                { href: "https://daily.dev/360parminder", label: "daily.dev", icon: <DailyDevIcon /> },
-                { href: "https://discord.com/users/717397694183768076", label: "Discord", icon: <DiscordIcon /> },
-                { href: "https://medium.com/@360Parminder", label: "Medium", icon: <MediumIcon /> },
               ].map((social, idx) => (
                 <motion.div
                   key={social.label}
@@ -4849,6 +5327,15 @@ export default function Page() {
           {/* CAD ABOUT ME SECTION */}
           <CadAboutMe />
 
+          {/* CAD TESTIMONIALS */}
+          <CadTestimonials />
+
+          {/* CAD PROJECTS SCHEMA */}
+          <CadProjects />
+
+          {/* CAD PRODUCT & PAYMENT FLOW LAB */}
+          <CadProductFlows />
+
           {/* CAD TECH STACK SPECIFICATION MATRIX */}
           <CadTechStack />
 
@@ -4857,12 +5344,6 @@ export default function Page() {
 
           {/* CAD EDUCATION TIMELINE */}
           {/* <CadEducation /> */}
-
-          {/* CAD PROJECTS SCHEMA */}
-          <CadProjects />
-
-          {/* CAD PRODUCT & PAYMENT FLOW LAB */}
-          <CadProductFlows />
 
           {/* CAD INSIGHTS CARD */}
           <CadInsights />

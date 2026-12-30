@@ -62,7 +62,7 @@ export function FlowsStudio() {
     : PRODUCT_FLOWS[0]?.id ?? "razorpay";
 
   const [subTypeFilter, setSubTypeFilter] = useState<SubTypeFilter>("ALL");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [hoveredFileKey, setHoveredFileKey] = useState<string | null>(null);
   const [compareLeftId, setCompareLeftId] = useState<string>("razorpay");
   const [compareRightId, setCompareRightId] = useState<string>("dodo-payments");
 
@@ -70,24 +70,6 @@ export function FlowsStudio() {
     FLOW_CATEGORIES.find((c) => c.id === activeCategoryId) ?? FLOW_CATEGORIES[0];
 
   const liveProducts = PRODUCT_FLOWS.filter((p) => p.categoryId === "payment-gateways");
-  const filteredProducts = liveProducts.filter((product) => {
-    const matchesSubType = subTypeFilter === "ALL" || product.subType === subTypeFilter;
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return matchesSubType;
-    const haystack = [
-      product.name,
-      product.shortCode,
-      product.region,
-      product.subTypeLabel,
-      product.tagline,
-      product.bestFor,
-      ...product.paymentMethods,
-      ...product.sdks,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return matchesSubType && haystack.includes(q);
-  });
 
   const activeProduct: ProductFlowItem =
     liveProducts.find((p) => p.id === selectedGatewayId) ?? liveProducts[0];
@@ -354,17 +336,15 @@ export function FlowsStudio() {
           >
             <div
               style={{
-                alignItems: "center",
                 backgroundColor: "var(--line-fill-accent)",
                 borderBottom: "1px solid var(--line-stroke-accent)",
                 display: "flex",
-                flexWrap: "wrap",
-                gap: "10px",
-                justifyContent: "space-between",
-                padding: "10px 14px",
+                flexDirection: "column",
+                gap: "12px",
+                padding: "12px 14px",
               }}
             >
-              {/* Subtype filter tabs */}
+              {/* Initial Subtype Filter Tabs at Top */}
               <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                 {SUBTYPE_FILTERS.map((filter) => {
                   const selected = subTypeFilter === filter.id;
@@ -375,6 +355,7 @@ export function FlowsStudio() {
                   return (
                     <button
                       key={filter.id}
+                      type="button"
                       onClick={() => setSubTypeFilter(filter.id)}
                       style={{
                         backgroundColor: selected ? "var(--background)" : "transparent",
@@ -396,164 +377,308 @@ export function FlowsStudio() {
                 })}
               </div>
 
-              {/* Search Input */}
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filter by gateway, UPI, MoR, SDK..."
-                aria-label="Filter gateways"
-                style={{
-                  backgroundColor: "var(--background)",
-                  border: "1px solid var(--line-stroke-accent)",
-                  borderRadius: "2px",
-                  color: "var(--foreground)",
-                  fontFamily: "var(--font-geist-mono)",
-                  fontSize: "10px",
-                  minWidth: "220px",
-                  outline: "none",
-                  padding: "6px 10px",
-                }}
-              />
-            </div>
-
-            {filteredProducts.length > 0 ? (
+              {/* Per-Type B&W Desk Trays Holding Tabbed Files */}
               <div
                 style={{
-                  backgroundColor: "var(--background)",
                   display: "grid",
-                  gap: "10px",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))",
-                  padding: "14px",
+                  gap: "12px",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                  width: "100%",
                 }}
               >
-                {filteredProducts.map((product) => {
-                  const isWatching = product.id === activeProduct.id;
+                {SUBTYPE_FILTERS.map((filter) => {
+                  const selected = subTypeFilter === filter.id;
+                  const folderProducts =
+                    filter.id === "ALL"
+                      ? liveProducts
+                      : liveProducts.filter((p) => p.subType === filter.id);
+                  const count = folderProducts.length;
+
                   return (
-                    <button
-                      key={product.id}
-                      onClick={() => handleSelectGateway(product.id, false)}
+                    <div
+                      key={filter.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSubTypeFilter(filter.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSubTypeFilter(filter.id);
+                        }
+                      }}
+                      className="group"
                       style={{
-                        backgroundColor: isWatching
-                          ? "var(--line-fill-accent)"
-                          : "var(--line-fill)",
-                        border: isWatching
-                          ? `1.5px solid ${product.accentColor}`
-                          : "1px solid var(--line-stroke)",
-                        borderRadius: "3px",
                         cursor: "pointer",
                         display: "flex",
                         flexDirection: "column",
-                        fontFamily: "var(--font-geist-mono)",
-                        gap: "8px",
-                        padding: "12px",
+                        paddingTop: "14px",
+                        position: "relative",
                         textAlign: "left",
-                        transition: "all 0.15s ease",
                       }}
                     >
+                      {/* 3D Open Desk Tray Container (no tall back folder wall) */}
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          position: "relative",
+                          width: "100%",
+                        }}
+                      >
+                        {/* Full-Width Tabbed Files Stacked Front-to-Back Inside the Tray */}
+                        <div
+                          style={{
+                            clipPath: "inset(-28px -4px 0px -4px)",
+                            height: "118px",
+                            marginLeft: "7px",
+                            marginRight: "7px",
+                            position: "relative",
+                            zIndex: 10,
+                          }}
+                        >
+                          {folderProducts.map((prod, cIdx) => {
+                            const stepPx = count > 4 ? 12 : count === 3 ? 18 : 20;
+                            const topPx = Math.max(0, 118 - 44 - (count - 1 - cIdx) * stepPx);
+                            const tabPresets =
+                              count === 1
+                                ? [26]
+                                : count === 2
+                                  ? [2, 48]
+                                  : count === 3
+                                    ? [2, 26, 50]
+                                    : [2, 50, 14, 52, 6, 46, 20];
+                            const tabOffsetPct = tabPresets[cIdx % tabPresets.length] ?? 4;
+                            const isProductActive = prod.id === activeProduct.id;
+                            const fileKey = `${filter.id}:${prod.id}`;
+                            const isFileHovered = hoveredFileKey === fileKey;
+                            const baseZ = cIdx + 2;
+                            const selectThisFile = (e: React.MouseEvent | React.KeyboardEvent) => {
+                              e.stopPropagation();
+                              setSubTypeFilter(filter.id);
+                              handleSelectGateway(prod.id, false);
+                            };
+                            const handleEnter = () => setHoveredFileKey(fileKey);
+                            const handleLeave = () =>
+                              setHoveredFileKey((prev) => (prev === fileKey ? null : prev));
+
+                            return (
+                              <div
+                                key={prod.id}
+                                style={{
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  height: "120px",
+                                  left: 0,
+                                  pointerEvents: "none",
+                                  position: "absolute",
+                                  top: `${topPx}px`,
+                                  transform: isFileHovered
+                                    ? "translateY(-14px)"
+                                    : isProductActive
+                                      ? "translateY(-5px)"
+                                      : "translateY(0)",
+                                  transition: "transform 200ms cubic-bezier(0.23, 1, 0.32, 1)",
+                                  width: "100%",
+                                  zIndex: isFileHovered ? 26 : baseZ,
+                                }}
+                              >
+                                {/* Notched Top Index Tab Showing Product Icon + Title (only tab + body capture pointer events) */}
+                                <button
+                                  type="button"
+                                  title={prod.name}
+                                  aria-label={`Select ${prod.name} in ${filter.label}`}
+                                  onClick={selectThisFile}
+                                  onMouseEnter={handleEnter}
+                                  onMouseLeave={handleLeave}
+                                  onFocus={handleEnter}
+                                  onBlur={handleLeave}
+                                  style={{
+                                    alignItems: "center",
+                                    backgroundColor:
+                                      isFileHovered || isProductActive ? "#ffffff" : "#f4f4f5",
+                                    border:
+                                      isFileHovered || isProductActive
+                                        ? "1.5px solid #09090b"
+                                        : "1px solid #52525b",
+                                    borderBottom: "none",
+                                    borderRadius: "5px 5px 0 0",
+                                    cursor: "pointer",
+                                    display: "inline-flex",
+                                    gap: "3px",
+                                    height: "17px",
+                                    marginLeft: `${tabOffsetPct}%`,
+                                    maxWidth: "50%",
+                                    padding: "0 6px",
+                                    pointerEvents: "auto",
+                                    position: "relative",
+                                    top: "1px",
+                                    width: "fit-content",
+                                    zIndex: 2,
+                                  }}
+                                >
+                                  <GatewayLogoTile idOrName={prod.id} size={10} />
+                                  <span
+                                    style={{
+                                      color: "#09090b",
+                                      fontFamily: "var(--font-geist-sans)",
+                                      fontSize: "8px",
+                                      fontWeight: isFileHovered || isProductActive ? 800 : 700,
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {prod.name}
+                                  </span>
+                                </button>
+
+                                {/* Full-Width Ruled Index Card Body */}
+                                <div
+                                  role="button"
+                                  tabIndex={-1}
+                                  aria-label={`Open ${prod.name}`}
+                                  onClick={selectThisFile}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      selectThisFile(e);
+                                    }
+                                  }}
+                                  onMouseEnter={handleEnter}
+                                  onMouseLeave={handleLeave}
+                                  style={{
+                                    backgroundColor:
+                                      isFileHovered || isProductActive ? "#ffffff" : "#f4f4f5",
+                                    backgroundImage:
+                                      "repeating-linear-gradient(180deg, transparent 0px, transparent 6px, #e4e4e7 6px, #e4e4e7 7px)",
+                                    border:
+                                      isFileHovered || isProductActive
+                                        ? "1.5px solid #09090b"
+                                        : "1px solid #52525b",
+                                    borderBottom: "none",
+                                    borderRadius: "4px 4px 0 0",
+                                    boxShadow: isFileHovered
+                                      ? "0 -6px 14px rgba(0, 0, 0, 0.48)"
+                                      : isProductActive
+                                        ? "0 -3px 10px rgba(0, 0, 0, 0.4)"
+                                        : "0 -1px 5px rgba(0, 0, 0, 0.22)",
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    flex: 1,
+                                    flexDirection: "column",
+                                    padding: "4px 7px",
+                                    pointerEvents: "auto",
+                                    width: "100%",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      borderBottom:
+                                        isFileHovered || isProductActive
+                                          ? "1.2px solid #09090b"
+                                          : "1px solid rgba(9, 9, 11, 0.35)",
+                                      height: "2px",
+                                      width: "100%",
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Shallow 3D Tray Rim + Inner Well */}
+                        <div
+                          style={{
+                            background: selected
+                              ? "linear-gradient(180deg, #27272a 0%, #09090b 100%)"
+                              : "linear-gradient(180deg, #18181b 0%, #09090b 100%)",
+                            border: selected
+                              ? "1.5px solid #ffffff"
+                              : "1px solid rgba(255, 255, 255, 0.28)",
+                            borderBottom: "none",
+                            borderRadius: "8px 8px 0 0",
+                            height: "14px",
+                            marginTop: "-14px",
+                            position: "relative",
+                            zIndex: 4,
+                          }}
+                        />
+
+                        {/* Solid B&W Tray Front Wall with Centered Pill Cutout Handle */}
+                        <div
+                          style={{
+                            alignItems: "center",
+                            background: selected
+                              ? "linear-gradient(180deg, #52525b 0%, #27272a 100%)"
+                              : "linear-gradient(180deg, #3f3f46 0%, #18181b 100%)",
+                            border: selected
+                              ? "1.5px solid #ffffff"
+                              : "1px solid rgba(255, 255, 255, 0.3)",
+                            borderRadius: "4px 4px 10px 10px",
+                            boxShadow: selected
+                              ? "0 8px 18px -6px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.35)"
+                              : "0 6px 14px -6px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255,255,255,0.18)",
+                            display: "flex",
+                            height: "28px",
+                            justifyContent: "center",
+                            marginTop: "-12px",
+                            position: "relative",
+                            zIndex: 30,
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              backgroundColor: "#09090b",
+                              border: "1px solid rgba(255, 255, 255, 0.32)",
+                              borderRadius: "999px",
+                              boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.85)",
+                              display: "inline-block",
+                              height: "7px",
+                              width: "34px",
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Tray Label & File Count Underneath */}
                       <div
                         style={{
                           alignItems: "center",
                           display: "flex",
-                          justifyContent: "space-between",
-                          width: "100%",
+                          flexDirection: "column",
+                          gap: "1px",
+                          marginTop: "7px",
+                          textAlign: "center",
                         }}
                       >
-                        <div style={{ alignItems: "center", display: "flex", gap: "8px", minWidth: 0 }}>
-                          <GatewayLogoTile idOrName={product.id} size={26} />
-                          <span style={{ color: "var(--nav-link)", fontSize: "9px" }}>
-                            {product.subTypeLabel}
-                          </span>
-                        </div>
-
-                        {isWatching && (
-                          <span
-                            style={{
-                              color: getReadableAccent(product.accentColor),
-                              fontSize: "8px",
-                              fontWeight: 700,
-                              letterSpacing: "0.08em",
-                            }}
-                          >
-                            ● WATCHING
-                          </span>
-                        )}
-                      </div>
-
-                      <div>
-                        <div
+                        <span
                           style={{
-                            color: "var(--foreground)",
-                            fontFamily: "var(--font-geist-sans)",
-                            fontSize: "15px",
-                            fontWeight: 700,
-                            marginBottom: "3px",
+                            color: selected ? "var(--foreground)" : "var(--nav-link-hover)",
+                            fontFamily: "var(--font-geist-mono)",
+                            fontSize: "9.5px",
+                            fontWeight: selected ? 700 : 600,
+                            letterSpacing: "0.04em",
                           }}
                         >
-                          {product.name}
-                        </div>
-                        <div
+                          {filter.label}
+                        </span>
+                        <span
                           style={{
                             color: "var(--nav-link)",
-                            fontFamily: "var(--font-geist-sans)",
-                            fontSize: "11px",
-                            lineHeight: "1.45",
+                            fontFamily: "var(--font-geist-mono)",
+                            fontSize: "9px",
                           }}
                         >
-                          {product.bestFor}
-                        </div>
+                          {count} {count === 1 ? "File" : "Files"}
+                        </span>
                       </div>
-
-                      <div
-                        style={{
-                          alignItems: "center",
-                          borderTop: "1px dashed var(--line-stroke)",
-                          color: "var(--nav-link-hover)",
-                          display: "flex",
-                          fontSize: "9px",
-                          justifyContent: "space-between",
-                          marginTop: "auto",
-                          paddingTop: "8px",
-                          width: "100%",
-                        }}
-                      >
-                        <span>{product.scenarios.length} SCENARIOS</span>
-                        <span>{product.settlementTime}</span>
-                      </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
-            ) : (
-              <div
-                style={{
-                  backgroundColor: "var(--background)",
-                  color: "var(--nav-link)",
-                  fontSize: "11px",
-                  padding: "24px",
-                  textAlign: "center",
-                }}
-              >
-                No gateways match &quot;{searchQuery}&quot;.{" "}
-                <button
-                  onClick={() => {
-                    setSubTypeFilter("ALL");
-                    setSearchQuery("");
-                  }}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "var(--foreground)",
-                    cursor: "pointer",
-                    fontFamily: "var(--font-geist-mono)",
-                    fontSize: "11px",
-                    textDecoration: "underline",
-                  }}
-                >
-                  Reset filters
-                </button>
-              </div>
-            )}
+            </div>
           </section>
 
           {/* Main Interactive Simulator */}
