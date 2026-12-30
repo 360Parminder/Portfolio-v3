@@ -160,10 +160,10 @@ function createCrystalSprite(variant: number, isDark: boolean): HTMLCanvasElemen
  */
 export function Snowfall() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [weather, setWeather] = useState<WeatherMode>("snow");
+  const [weather, setWeather] = useState<WeatherMode>("off");
   const [speed, setSpeed] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
-  const weatherRef = useRef<WeatherMode>("snow");
+  const weatherRef = useRef<WeatherMode>("off");
   const speedRef = useRef(1);
   const resetSignalRef = useRef(0);
   const wipeTriggerRef = useRef(0);

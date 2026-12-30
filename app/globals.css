@@ -16,9 +16,9 @@
   --ram-notch: rgba(255, 255, 255, 0.7);
 
   /* Content column — inner edges of the vertical border bands */
-  --col-left: 550px;
+  --col-left: 490px;
   /* inner edge of left vertical band  */
-  --col-right: 550px;
+  --col-right: 490px;
   /* inner edge of right vertical band (from right) */
 }
 
@@ -95,29 +95,29 @@ body {
 
 @media (max-width: 1700px) {
   :root {
-    --col-left: 450px;
-    --col-right: 450px;
+    --col-left: 390px;
+    --col-right: 390px;
   }
 }
 
 @media (max-width: 1536px) {
   :root {
-    --col-left: 350px;
-    --col-right: 350px;
+    --col-left: 290px;
+    --col-right: 290px;
   }
 }
 
 @media (max-width: 1280px) {
   :root {
-    --col-left: 200px;
-    --col-right: 200px;
+    --col-left: 165px;
+    --col-right: 165px;
   }
 }
 
 @media (max-width: 1024px) {
   :root {
-    --col-left: 80px;
-    --col-right: 80px;
+    --col-left: 64px;
+    --col-right: 64px;
   }
 }
 
@@ -170,4 +170,32 @@ body {
 .scrollbar-hide {
   -ms-overflow-style: none; /* IE and Edge */
   scrollbar-width: none; /* Firefox */
+}
+
+/* Infinite X Testimonials Marquee Loop */
+@keyframes cadTestimonialLoop {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.cad-testimonial-track {
+  animation: cadTestimonialLoop 28s linear infinite;
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  width: max-content;
+}
+
+.cad-testimonial-marquee:hover .cad-testimonial-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cad-testimonial-track {
+    animation: none;
+  }
 }
