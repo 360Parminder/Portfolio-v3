@@ -2,16 +2,236 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence, animate, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { GithubIcon, Moon02Icon, Sun01Icon, Calendar01Icon, Menu01Icon, Cancel01Icon } from "hugeicons-react";
 import { getCalApi } from "@calcom/embed-react";
 import { CAD_EASE, CadDraftRule, useCadDraft } from "./CadDraft";
+import { playPaperFoldSound, playPaperUnfoldSound } from "./PaperSound";
+
+const CLASSROOM_TABLE_BG: React.CSSProperties = {
+  backgroundColor: "#5c3416",
+  backgroundImage: [
+    // Subtle warm classroom vignette so the real scratched desk feels grounded behind the chart paper
+    "radial-gradient(ellipse at 50% 45%, rgba(0, 0, 0, 0.04) 0%, rgba(28, 14, 5, 0.16) 68%, rgba(16, 8, 2, 0.34) 100%)",
+    // Cropped reference classroom wooden desk photo (stationary during fold/unfold)
+    "url('/classroom-desk-hd.jpg')",
+  ].join(", "),
+  backgroundPosition: "center center",
+  backgroundRepeat: "no-repeat",
+  backgroundSize: "cover",
+};
+
+const PAPER_GRAIN_BG =
+  "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 260 260' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='fine'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23fine)'/%3E%3C/svg%3E\"), url(\"data:image/svg+xml,%3Csvg viewBox='0 0 320 320' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='pulp'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.065' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23pulp)'/%3E%3C/svg%3E\")";
+
+function ClassroomTableSurface() {
+  return (
+    <div
+      style={{
+        ...CLASSROOM_TABLE_BG,
+        inset: 0,
+        position: "absolute",
+      }}
+    />
+  );
+}
+
+function MattePaperRoll({ isLightPaper, duration }: { isLightPaper: boolean; duration: number }) {
+  return (
+    <motion.div
+      initial={{ rotateZ: 1.2, scaleX: 0.96 }}
+      animate={{
+        rotateZ: [1.2, -0.6, 0.7, -0.35, 0.2, 0],
+        scaleX: [0.96, 1.06, 1.09, 1.05, 1.01, 0.96],
+      }}
+      transition={{
+        duration,
+        ease: "easeInOut",
+        times: [0, 0.18, 0.42, 0.66, 0.86, 1],
+      }}
+      style={{
+        background: isLightPaper
+          ? "linear-gradient(90deg, #c9c5b9 0%, #e7e4db 16%, #f4f2ea 34%, #ece9e0 52%, #d8d4c8 72%, #bcb8ab 90%, #9f9b8f 100%)"
+          : "linear-gradient(90deg, #070708 0%, #151518 18%, #222227 36%, #18181b 56%, #0f0f12 78%, #09090b 92%, #040405 100%)",
+        borderLeft: isLightPaper
+          ? "1px solid rgba(255,255,255,0.45)"
+          : "1px solid rgba(255,255,255,0.08)",
+        borderRight: isLightPaper
+          ? "1px solid rgba(60,55,45,0.34)"
+          : "1px solid rgba(0,0,0,0.88)",
+        boxShadow: isLightPaper
+          ? "-30px 0 50px -6px rgba(0,0,0,0.52), -10px 0 18px rgba(0,0,0,0.3), 18px 0 36px rgba(0,0,0,0.38)"
+          : "-30px 0 50px -6px rgba(0,0,0,0.75), -10px 0 20px rgba(0,0,0,0.5), 18px 0 36px rgba(0,0,0,0.36)",
+        height: "120vh",
+        left: 0,
+        overflow: "visible",
+        position: "absolute",
+        top: "-10vh",
+        transformOrigin: "center center",
+        width: "100%",
+      }}
+    >
+      <div
+        style={{
+          backgroundImage: PAPER_GRAIN_BG,
+          inset: 0,
+          mixBlendMode: isLightPaper ? "multiply" : "screen",
+          opacity: isLightPaper ? 0.28 : 0.16,
+          position: "absolute",
+        }}
+      />
+      <div
+        style={{
+          background: isLightPaper
+            ? "repeating-linear-gradient(180deg, transparent 0px, transparent 32px, rgba(80,75,65,0.06) 32px, rgba(80,75,65,0.06) 33px)"
+            : "repeating-linear-gradient(180deg, transparent 0px, transparent 32px, rgba(255,255,255,0.04) 32px, rgba(255,255,255,0.04) 33px)",
+          inset: 0,
+          position: "absolute",
+        }}
+      />
+      {/* Top & bottom spiral end-caps */}
+      <div
+        style={{
+          background: isLightPaper
+            ? "repeating-radial-gradient(circle, #f3f2ed 0px, #f3f2ed 2.5px, #b0ada3 2.5px, #b0ada3 4px)"
+            : "repeating-radial-gradient(circle, #2a2a30 0px, #2a2a30 2.5px, #09090b 2.5px, #09090b 4px)",
+          border: isLightPaper
+            ? "1px solid rgba(120,115,105,0.45)"
+            : "1px solid rgba(255,255,255,0.14)",
+          borderRadius: "50%",
+          height: "18px",
+          left: 0,
+          position: "absolute",
+          right: 0,
+          top: "-8px",
+        }}
+      />
+      <div
+        style={{
+          background: isLightPaper
+            ? "repeating-radial-gradient(circle, #f3f2ed 0px, #f3f2ed 2.5px, #b0ada3 2.5px, #b0ada3 4px)"
+            : "repeating-radial-gradient(circle, #2a2a30 0px, #2a2a30 2.5px, #09090b 2.5px, #09090b 4px)",
+          border: isLightPaper
+            ? "1px solid rgba(120,115,105,0.45)"
+            : "1px solid rgba(255,255,255,0.14)",
+          borderRadius: "50%",
+          bottom: "-8px",
+          height: "18px",
+          left: 0,
+          position: "absolute",
+          right: 0,
+        }}
+      />
+    </motion.div>
+  );
+}
+
+const FOLD_DURATION_SEC = 1.45;
+const UNFOLD_DURATION_SEC = 1.5;
+
+function PaperFoldOverlay({
+  phase,
+  fromDark,
+  onComplete,
+}: {
+  phase: "fold" | "unfold";
+  fromDark: boolean;
+  onComplete: () => void;
+}) {
+  const isFold = phase === "fold";
+  const startPos = isFold ? 112 : -12;
+  const endPos = isFold ? -12 : 112;
+  const duration = isFold ? FOLD_DURATION_SEC : UNFOLD_DURATION_SEC;
+
+  // Single source of truth driving BOTH the static desk clip-path AND the paper roll position on the exact same frame
+  const seamPos = useMotionValue(startPos);
+  const deskClipPath = useTransform(
+    seamPos,
+    (v) => `inset(0 0 0 ${Math.max(0, Math.min(100, v))}%)`
+  );
+  const rollX = useTransform(seamPos, (v) => `${v}%`);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  useEffect(() => {
+    seamPos.set(startPos);
+    const controls = animate(seamPos, endPos, {
+      duration,
+      ease: [0.38, 0.08, 0.24, 1],
+      onComplete: () => {
+        onCompleteRef.current();
+      },
+    });
+    return () => {
+      controls.stop();
+    };
+  }, [seamPos, startPos, endPos, duration]);
+
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        inset: 0,
+        overflow: "hidden",
+        pointerEvents: "none",
+        position: "fixed",
+        zIndex: 99999,
+      }}
+    >
+      {/* Static classroom desk revealed/masked in exact lockstep with the roll */}
+      <motion.div
+        style={{
+          clipPath: deskClipPath,
+          inset: 0,
+          position: "absolute",
+          willChange: "clip-path",
+        }}
+      >
+        <ClassroomTableSurface />
+      </motion.div>
+
+      {/* Rolling chart-paper cylinder locked pixel-for-pixel to the same seamPos value */}
+      <motion.div
+        style={{
+          inset: 0,
+          position: "absolute",
+          willChange: "transform",
+          x: rollX,
+        }}
+      >
+        <div
+          style={{
+            height: "100vh",
+            left: 0,
+            position: "absolute",
+            top: 0,
+            transform: "translateX(-50%)",
+            width: "clamp(78px, 9.5vw, 120px)",
+          }}
+        >
+          <MattePaperRoll isLightPaper={isFold ? !fromDark : fromDark} duration={duration} />
+        </div>
+      </motion.div>
+    </div>
+  );
+}
 
 export function Navbar() {
   const { instantDone, isResetting } = useCadDraft();
   const [isDark, setIsDark] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [paperFold, setPaperFold] = useState<{
+    id: number;
+    phase: "fold" | "unfold";
+    fromDark: boolean;
+    nextDark: boolean;
+  } | null>(null);
+  const activeRunRef = useRef<number | null>(null);
+  const shouldReduceMotion = useReducedMotion();
 
   const applyTheme = (dark: boolean) => {
     setIsDark(dark);
@@ -33,6 +253,10 @@ export function Navbar() {
 
     applyTheme(initialDark);
 
+    // Preload the classroom desk photo so the very first fold never stalls on image decode
+    const deskImg = new window.Image();
+    deskImg.src = "/classroom-desk-hd.jpg";
+
     (async function () {
       const cal = await getCalApi();
       cal("ui", {
@@ -45,14 +269,35 @@ export function Navbar() {
   }, []);
 
   const toggleTheme = () => {
-    const nextDark = !isDark;
-    applyTheme(nextDark);
+    const prevDark = isDark;
+    const nextDark = !prevDark;
     localStorage.setItem("theme", nextDark ? "dark" : "light");
 
-    // Play mode-change sound
-    const audio = new Audio("/mode_change_sound.mp3");
-    audio.volume = 0.5;
-    audio.play().catch(() => { });
+    if (shouldReduceMotion) {
+      applyTheme(nextDark);
+      return;
+    }
+
+    const runId = Date.now();
+    activeRunRef.current = runId;
+
+    // Act 1: Roll/fold old chart paper up (Right -> Left) exposing the static classroom desk
+    setPaperFold({ id: runId, phase: "fold", fromDark: prevDark, nextDark });
+    playPaperFoldSound(FOLD_DURATION_SEC);
+  };
+
+  const handlePhaseComplete = (runId: number, phase: "fold" | "unfold", fromDark: boolean, nextDark: boolean) => {
+    if (activeRunRef.current !== runId) return;
+
+    if (phase === "fold") {
+      // Switch theme ONLY after the fold roll has physically finished and the bare desk fills 100% of the viewport
+      applyTheme(nextDark);
+      setPaperFold({ id: runId, phase: "unfold", fromDark, nextDark });
+      playPaperUnfoldSound(UNFOLD_DURATION_SEC);
+    } else {
+      activeRunRef.current = null;
+      setPaperFold(null);
+    }
   };
 
   const navLinks = [
@@ -66,6 +311,20 @@ export function Navbar() {
 
   return (
     <>
+      {/* ── FOLD OLD CHART PAPER -> STATIC CLASSROOM DESK -> UNFOLD NEW CHART PAPER ── */}
+      <AnimatePresence>
+        {paperFold && (
+          <PaperFoldOverlay
+            key={`${paperFold.id}-${paperFold.phase}`}
+            phase={paperFold.phase}
+            fromDark={paperFold.fromDark}
+            onComplete={() =>
+              handlePhaseComplete(paperFold.id, paperFold.phase, paperFold.fromDark, paperFold.nextDark)
+            }
+          />
+        )}
+      </AnimatePresence>
+
       {/* ── DESKTOP NAVBAR ── */}
       <nav
         className={clsx(
