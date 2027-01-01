@@ -28,25 +28,25 @@ function getProjectSlides(projectName: string): ProjectSlide[] {
           badge: "HERO",
           title: "Custom Domain Email Platform",
           urlLabel: "kosh.uno",
-          image: "/projects/kosh/01-hero.webp",
+          image: "/projects/kosh/01-hero-v2.webp",
         },
         {
           badge: "CHAT_WEBMAIL",
           title: "Conversational Thread Experience",
           urlLabel: "kosh.uno · Chat View",
-          image: "/projects/kosh/02-chat-webmail.webp",
+          image: "/projects/kosh/02-chat-webmail-v2.webp",
         },
         {
           badge: "INFRASTRUCTURE",
           title: "Automated DNS & Security Setup",
           urlLabel: "kosh.uno/how-it-works",
-          image: "/projects/kosh/03-how-it-works.webp",
+          image: "/projects/kosh/03-how-it-works-v2.webp",
         },
         {
           badge: "PRICING",
           title: "Flat Zero Per-Seat Pricing",
           urlLabel: "kosh.uno/pricing",
-          image: "/projects/kosh/04-pricing.webp",
+          image: "/projects/kosh/04-pricing-v2.webp",
         },
       ];
 
@@ -84,25 +84,25 @@ function getProjectSlides(projectName: string): ProjectSlide[] {
           badge: "HERO",
           title: "Messaging APIs for Developers",
           urlLabel: "rajdoot.parminder.pro",
-          image: "/projects/rajdoot/01-hero.webp",
+          image: "/projects/rajdoot/01-hero-v2.webp",
         },
         {
           badge: "DASHBOARD",
-          title: "Messages Overview & Analytics",
+          title: "Traffic & Delivery Analytics",
           urlLabel: "rajdoot.parminder.pro",
-          image: "/projects/rajdoot/02-dashboard.webp",
+          image: "/projects/rajdoot/02-dashboard-v2.webp",
         },
         {
           badge: "DOCS",
           title: "Developer Guides & SDK Reference",
           urlLabel: "rajdoot.parminder.pro/docs",
-          image: "/projects/rajdoot/03-docs.webp",
+          image: "/projects/rajdoot/03-docs-v2.webp",
         },
         {
           badge: "API_REFERENCE",
           title: "REST Messaging Endpoints",
           urlLabel: "rajdoot.parminder.pro/api-reference",
-          image: "/projects/rajdoot/04-api.webp",
+          image: "/projects/rajdoot/04-api-v2.webp",
         },
       ];
 
